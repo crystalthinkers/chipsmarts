@@ -62,7 +62,10 @@ export const COVERS: [string, string][] = [
   ['col1', 'First column'], ['col2', 'Second column'], ['col3', 'Third column'],
   ...SIX.map((s, i): [string, string] => ['six' + (i + 1), 'Six line ' + s]),
   ...Array.from({ length: 37 }, (_, i): [string, string] => ['n' + i, 'Number ' + i]),
+  ['n00', 'Number 00'],
+  ['first5', 'First five (0, 00, 1, 2, 3)'],
 ]
+export const AMERICAN_ONLY = new Set(['n00', 'first5'])
 const coverName = new Map(COVERS)
 
 const step = (s: Step) =>

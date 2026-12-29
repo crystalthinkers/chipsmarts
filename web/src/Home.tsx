@@ -14,7 +14,7 @@ const ODDS: [string, string, number][] = [
 ]
 
 export function Home() {
-  const { wheel, results, spin } = useWheel()
+  const { wheel, results, spin, choice } = useWheel()
   const [list, setList] = useState<Builtin[]>([])
   const [error, setError] = useState('')
   useEffect(() => {
@@ -28,6 +28,7 @@ export function Home() {
           <h1>Build a roulette strategy and see the real percentages</h1>
           <p className="lead">Set your own rules or start from a classic system. Every test plays 2,000 sessions and shows how often you'd finish ahead, finish behind or go broke. No system beats the house edge, and here you can see why.</p>
           <div className="acts"><Link className="btn go" to="/lab">Build and test</Link><button onClick={spin}>Spin the wheel</button></div>
+          {choice}
           {results}
         </div>
         {wheel}
@@ -69,7 +70,9 @@ export function Home() {
         </div>
         <table>
           <thead><tr><th>Bet</th><th>Pays</th><th>European chance</th><th>American chance</th></tr></thead>
-          <tbody>{ODDS.map(([a, b, n]) => <tr key={a}><td>{a}</td><td>{b}</td><td>{(n / 0.37).toFixed(1)}%</td><td>{(n / 0.38).toFixed(1)}%</td></tr>)}</tbody>
+          <tbody>{ODDS.map(([a, b, n]) => <tr key={a}><td>{a}</td><td>{b}</td><td>{(n / 0.37).toFixed(1)}%</td><td>{(n / 0.38).toFixed(1)}%</td></tr>)}
+            <tr><td>First five (0, 00, 1, 2, 3)</td><td>6 to 1</td><td>Not offered</td><td>13.2%</td></tr>
+          </tbody>
         </table>
       </section>
     </>

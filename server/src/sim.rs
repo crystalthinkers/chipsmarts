@@ -30,7 +30,8 @@ impl Wheel {
 /// One part of the bet: what it covers and its share of the stake, in percent.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Leg {
-    /// red, black, odd, even, low, high, dozen1-3, col1-3, six1-6 or n0-n36
+    /// red, black, odd, even, low, high, dozen1-3, col1-3, six1-6 or n0-n36.
+    /// American wheels also have n00 and first5 (0, 00, 1, 2, 3).
     pub cover: String,
     pub share: f64,
 }
@@ -142,8 +143,11 @@ pub struct Builtin {
 }
 
 fn covers(name: &str, p: usize) -> bool {
-    if name == "n0" {
-        return p == 0;
+    match name {
+        "n0" => return p == 0,
+        "n00" => return p == DOUBLE_ZERO,
+        "first5" => return p <= 3 || p == DOUBLE_ZERO,
+        _ => {}
     }
     if p == 0 || p == DOUBLE_ZERO {
         return false;
@@ -177,9 +181,10 @@ fn payouts(legs: &[Leg], wheel: Wheel) -> Vec<f64> {
             let back: f64 = legs
                 .iter()
                 .map(|l| {
-                    let size = (0..37).filter(|&q| covers(&l.cover, q)).count();
+                    let size = (0..=DOUBLE_ZERO).filter(|&q| covers(&l.cover, q)).count();
                     let returned = if covers(&l.cover, p) {
-                        36.0 / size as f64
+                        // The five-number bet pays 6 to 1, less than its size implies.
+                        if size == 5 { 7.0 } else { 36.0 / size as f64 }
                     } else if p == 0 && size == 18 && wheel == Wheel::French {
                         0.5
                     } else {
@@ -220,13 +225,25 @@ impl Settings {
 }
 
 impl Strategy {
+    /// True when a bet uses the double zero.
+    pub fn needs_american(&self) -> bool {
+        self.legs.iter().any(|l| covers(&l.cover, DOUBLE_ZERO))
+    }
+
+    pub fn check_wheel(&self, wheel: Wheel) -> Result<(), String> {
+        if self.needs_american() && wheel != Wheel::American {
+            return Err("Bets on 00 need the American wheel. Change the wheel or the bet.".into());
+        }
+        Ok(())
+    }
+
     pub fn check(&self) -> Result<(), String> {
         if self.legs.is_empty() || self.legs.len() > 10 {
             return Err("Choose between 1 and 10 places to bet.".into());
         }
         for l in &self.legs {
             between(l.share, 0.1, 100.0, "Each share of the bet")?;
-            if !(0..37).any(|p| covers(&l.cover, p)) {
+            if !(0..=DOUBLE_ZERO).any(|p| covers(&l.cover, p)) {
                 return Err("One of the bets isn't on the roulette table.".into());
             }
         }
@@ -547,6 +564,20 @@ mod tests {
             ("bond", Wheel::American, 2.0 / 38.0),
         ] {
             assert!((edge(key, wheel) - want).abs() < 1e-12, "{key} {wheel:?}");
+        }
+    }
+
+    #[test]
+    fn double_zero_bets_match_the_american_table() {
+        for (cover, want) in [("n00", 2.0 / 38.0), ("first5", 3.0 / 38.0)] {
+            let mut s = get("flat");
+            s.legs = vec![Leg { cover: cover.into(), share: 100.0 }];
+            let pay = payouts(&s.legs, Wheel::American);
+            assert_eq!(pay.len(), 38);
+            assert!((-pay.iter().sum::<f64>() / 38.0 - want).abs() < 1e-12, "{cover}");
+            s.check().unwrap();
+            assert!(s.check_wheel(Wheel::American).is_ok());
+            assert!(s.check_wheel(Wheel::European).is_err());
         }
     }
 

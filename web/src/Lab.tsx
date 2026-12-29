@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { api, COVERS, getBuiltins, message, pct, STANDARD, type Builtin, type Draft, type Progression, type Report, type Saved, type Settings, type Step, type Strategy, type User } from './api'
+import { AMERICAN_ONLY, api, COVERS, getBuiltins, message, pct, STANDARD, type Builtin, type Draft, type Progression, type Report, type Saved, type Settings, type Step, type Strategy, type User } from './api'
 import { Results } from './Results'
 import { go, Link } from './router'
 
@@ -54,7 +54,7 @@ function Line({ line, set }: { line: number[]; set: (l: number[]) => void }) {
 
 const Group = ({ title, children }: { title: string; children: ReactNode }) => <fieldset><legend>{title}</legend>{children}</fieldset>
 
-function Rules({ s, set }: { s: Strategy; set: (s: Strategy) => void }) {
+function Rules({ s, american, set }: { s: Strategy; american: boolean; set: (s: Strategy) => void }) {
   const p = s.progression
   const total = Math.round(s.legs.reduce((a, l) => a + l.share, 0) * 10) / 10
   const leg = (i: number, change: Partial<Strategy['legs'][number]>) => set({ ...s, legs: s.legs.map((l, j) => (i === j ? { ...l, ...change } : l)) })
@@ -64,7 +64,7 @@ function Rules({ s, set }: { s: Strategy; set: (s: Strategy) => void }) {
       <Group title="Where the money goes">
         {s.legs.map((l, i) => (
           <div className="leg" key={i}>
-            <Pick label={i ? 'And on' : 'Bet on'} value={l.cover} set={cover => leg(i, { cover })} options={COVERS} />
+            <Pick label={i ? 'And on' : 'Bet on'} value={l.cover} set={cover => leg(i, { cover })} options={COVERS.filter(([c]) => american || c === l.cover || !AMERICAN_ONLY.has(c))} />
             <Num label="Share (%)" value={l.share} set={share => leg(i, { share })} min={0.1} max={100} />
             {s.legs.length > 1 && <button type="button" aria-label={'Remove bet ' + (i + 1)} onClick={() => set({ ...s, legs: s.legs.filter((_, j) => j !== i) })}>Remove</button>}
           </div>
@@ -229,7 +229,7 @@ export function Lab({ user, id, from }: { user: User | null | undefined; id?: nu
           {!saved && <Pick label="Start from" value={untouched ? base!.key : ''} set={k => { const b = classics.find(c => c.key === k); if (b) start(b) }}
             options={[...(untouched ? [] : [['', 'Custom rules'] as [string, string]]), ...classics.map((c): [string, string] => [c.key, c.name])]} />}
           <div key={form} className="fields">
-            <Rules s={draft.strategy} set={strategy => edit({ strategy })} />
+            <Rules s={draft.strategy} american={draft.settings.wheel === 'american'} set={strategy => edit({ strategy })} />
             <Table o={draft.settings} set={settings => edit({ settings })} fixed={draft.strategy.stake.type === 'fixed'} />
           </div>
           <button>Run again</button>

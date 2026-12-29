@@ -17,7 +17,7 @@ function List({ items, mine }: { items: Saved[]; mine?: boolean }) {
           <Outcome stats={s.stats} />
         </article>
       ))}
-      {items.length > 0 && <p className="note">Percentages use the same standard test for every strategy: European wheel, $1,000 bankroll, $10 opening bet, $500 limit, 200 spins.</p>}
+      {items.length > 0 && <p className="note">Percentages use the same standard test for every strategy: European wheel, $1,000 bankroll, $10 opening bet, $500 limit, 200 spins. Strategies that bet on 00 are tested on an American wheel.</p>}
     </div>
   )
 }
