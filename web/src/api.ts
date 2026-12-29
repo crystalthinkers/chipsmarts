@@ -24,7 +24,11 @@ export type User = { username: string }
 
 export const STANDARD: Settings = { wheel: 'european', bankroll: 1000, openingBet: 10, tableLimit: 500, spins: 200 }
 
+/** True in the browser-only build, which has no server behind it. */
+export const STATIC = import.meta.env.MODE === 'pages'
+
 export async function api<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
+  if (STATIC) return (await import('./local')).local(path, method, body, signal) as Promise<T>
   let r: Response
   try {
     r = await fetch('/api' + path, {
@@ -74,10 +78,12 @@ const step = (s: Step) =>
   : s.op === 'percent' ? `${s.by < 0 ? 'cut' : 'raise'} the bet by ${Math.abs(s.by)}%`
   : `${s.by < 0 ? 'lower' : 'raise'} the bet by ${Math.abs(s.by)} opening ${Math.abs(s.by) === 1 ? 'bet' : 'bets'}`
 
-/** A strategy in one or two plain sentences. */
-export function describe(s: Strategy) {
-  const legs = s.legs.map(l => (s.legs.length > 1 ? l.share + '% on ' : '') + (coverName.get(l.cover) ?? l.cover).toLowerCase()).join(', ')
-  const p = s.progression
-  const move = p.type === 'fibonacci' ? 'Fibonacci steps' : p.type === 'labouchere' ? `Labouchère line ${p.line.join(', ')}` : `After a loss, ${step(p.onLoss)}. After a win, ${step(p.onWin)}`
-  return `Bets ${legs}${s.stake.type === 'percent' ? `, opening at ${s.stake.pct}% of bankroll` : ''}. ${move}.`
+export const coverText = (s: Strategy) => {
+  const t = s.legs.map(l => (s.legs.length > 1 ? l.share + '% on ' : '') + (coverName.get(l.cover) ?? l.cover)).join(', ')
+  return t + (s.stake.type === 'percent' ? `, ${s.stake.pct}% of bankroll` : '')
 }
+export const moveText = ({ progression: p }: Strategy) =>
+  p.type === 'fibonacci' ? 'Fibonacci steps' : p.type === 'labouchere' ? `Labouchère line ${p.line.join(', ')}` : `Lose: ${step(p.onLoss)}. Win: ${step(p.onWin)}`
+
+/** A strategy in one or two plain sentences. */
+export const describe = (s: Strategy) => `${coverText(s)}. ${moveText(s)}.`

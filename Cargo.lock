@@ -125,6 +125,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "chipsmarts-engine"
+version = "0.1.0"
+dependencies = [
+ "rand",
+ "serde",
+]
+
+[[package]]
+name = "chipsmarts-server"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "axum",
+ "chipsmarts-engine",
+ "rand",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tower-http",
+]
+
+[[package]]
+name = "chipsmarts-wasm"
+version = "0.1.0"
+dependencies = [
+ "chipsmarts-engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -459,21 +492,6 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
-
-[[package]]
-name = "pockets-server"
-version = "0.1.0"
-dependencies = [
- "argon2",
- "axum",
- "rand",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tower-http",
-]
 
 [[package]]
 name = "ppv-lite86"

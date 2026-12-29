@@ -24,7 +24,7 @@ export function Account({ onDone, next }: { onDone: (u: User) => void; next: str
   }
 
   return (
-    <section className="band narrow">
+    <section className="band white"><div className="narrow">
       <h1>{joining ? 'Create your profile' : 'Sign in'}</h1>
       <p className="lead">A profile keeps your strategies and lets you publish them. You can build and test without one.</p>
       <form className="stack" onSubmit={submit}>
@@ -36,6 +36,6 @@ export function Account({ onDone, next }: { onDone: (u: User) => void; next: str
         <button className="go" disabled={busy}>{joining ? 'Create profile' : 'Sign in'}</button>
       </form>
       <button className="text" onClick={() => { setJoining(!joining); setError('') }}>{joining ? 'I already have a profile' : 'Create a new profile'}</button>
-    </section>
+    </div></section>
   )
 }

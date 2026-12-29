@@ -27,10 +27,10 @@ function Paths({ paths, settings }: { paths: Report['paths']; settings: Settings
   return (
     <svg ref={ref} className="paths" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Bankroll over time for 40 simulated sessions">
       {paths.map((p, i) => (
-        <path key={i} d={'M' + p.map(([a, b]) => x(a).toFixed(1) + ' ' + y(b).toFixed(1)).join('L')} fill="none" stroke={p[p.length - 1][1] > start ? 'var(--brass)' : 'var(--pink)'} strokeWidth="1.4" opacity=".62" />
+        <path key={i} d={'M' + p.map(([a, b]) => x(a).toFixed(1) + ' ' + y(b).toFixed(1)).join('L')} fill="none" stroke={p[p.length - 1][1] > start ? '#2438d6' : '#d81e3a'} strokeWidth="1.4" opacity=".5" />
       ))}
-      <path d={`M0 ${y(start)}H${w}`} stroke="#fff" strokeDasharray="5 5" />
-      <path d={`M0 ${y(0)}H${w}`} stroke="#fff" opacity=".6" />
+      <path d={`M0 ${y(start)}H${w}`} stroke="#10143a" strokeDasharray="5 5" />
+      <path d={`M0 ${y(0)}H${w}`} stroke="#10143a" opacity=".6" />
       <text x="2" y={h - 6}>$0, spin 1</text>
       <text x={w - 2} y={h - 6} textAnchor="end">spin {settings.spins}</text>
       <text x="6" y={y(start) - 7} className="start">Start {usd(start)}</text>
@@ -51,10 +51,11 @@ export function Results({ report, settings, name, hideKey }: { report: Report; s
   const rows = [{ key: 'you', name, stats: s }, ...report.compare.filter(c => c.key !== hideKey)].sort((a, b) => b.stats.ahead - a.stats.ahead)
   return (
     <>
+      <h2 className="verdict">{Math.round(s.ahead * 100)} of 100 sessions finish ahead, yet the average session costs {usd(s.averageCost)}</h2>
       <Outcome stats={s} />
       <div className="figs">{figures.map(([a, b]) => <div key={b}><b>{a}</b>{b}</div>)}</div>
       <Paths paths={report.paths} settings={settings} />
-      <p className="note">40 of the 2,000 sessions. Gold lines finish ahead, pink lines finish level or behind.</p>
+      <p className="note">40 of the 2,000 sessions. Blue lines finish ahead, red lines finish level or behind.</p>
 
       <h3>One session, spin by spin</h3>
       <div className="chips">

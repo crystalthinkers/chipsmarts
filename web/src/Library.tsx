@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, describe, message, type Saved, type User } from './api'
+import { api, describe, message, STATIC, type Saved, type User } from './api'
 import { Outcome } from './Results'
 import { Link } from './router'
 
@@ -10,7 +10,7 @@ function List({ items, mine }: { items: Saved[]; mine?: boolean }) {
         <article key={s.id}>
           <div>
             <h3><Link to={'/s/' + s.id}>{s.name}</Link></h3>
-            <p className="soft">{mine ? (s.published ? 'Published' : 'Private') : <>By <Link to={'/u/' + s.author}>{s.author}</Link></>}</p>
+            <p className="soft">{STATIC ? 'Saved in this browser' : mine ? (s.published ? 'Published' : 'Private') : <>By <Link to={'/u/' + s.author}>{s.author}</Link></>}</p>
             <p>{describe(s.strategy)}</p>
             {s.notes && <p className="soft">{s.notes}</p>}
           </div>
@@ -29,12 +29,12 @@ export function Mine({ user }: { user: User | null | undefined }) {
     if (user) api<Saved[]>('/strategies').then(setItems, e => setError(message(e)))
   }, [user])
   return (
-    <section className="band page">
+    <section className="band white page">
       <h1>My strategies</h1>
       {user === null && <p className="lead"><Link to="/account">Sign in</Link> to see the strategies you've saved.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {items && (items.length ? <List items={items} mine /> : <p className="lead">Nothing saved yet. Build a strategy, name it and it will wait for you here.</p>)}
-      {user && <div className="acts"><Link className="btn go" to="/lab">Build a strategy</Link><Link className="btn" to={'/u/' + user.username}>View public profile</Link></div>}
+      {user && <div className="acts"><Link className="btn go" to="/lab">Build a strategy</Link>{!STATIC && <Link className="btn" to={'/u/' + user.username}>View public profile</Link>}</div>}
     </section>
   )
 }
@@ -57,7 +57,7 @@ export function Community({ author = '' }: { author?: string }) {
   }, [q, sort, author, page])
 
   return (
-    <section className="band page">
+    <section className="band white page">
       <h1>{author || 'Community strategies'}</h1>
       <p className="lead">{author ? `Strategies published by ${author}.` : 'Published by other players. Open one to test it at your own table, or save a copy and change it.'}</p>
       <div className="filters">

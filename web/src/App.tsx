@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Account } from './Account'
-import { api, type User } from './api'
+import { api, STATIC, type User } from './api'
 import { Home } from './Home'
 import { Lab } from './Lab'
+import { Logo } from './Logo'
 import { Community, Mine } from './Library'
 import { Link, go, useUrl } from './router'
+
+const Missing = () => <section className="band"><h1>Page not found</h1><p className="lead"><Link to="/">Go to the home page</Link></p></section>
 
 export function App() {
   const url = useUrl()
@@ -22,27 +25,29 @@ export function App() {
 
   let view
   if (page === '') view = <Home />
-  else if (page === 'lab' || page === 's') view = <Lab key={url.pathname + url.search} user={user} id={page === 's' ? Number(arg) : undefined} from={url.searchParams.get('from')} />
+  else if (page === 'lab' || page === 's') view = <Lab key={url.pathname + url.search} user={user} id={page === 's' ? Number(arg) : undefined} from={url.searchParams.get('from')} share={url.searchParams.get('share')} />
+  else if (page === 'mine') view = <Mine user={user} />
+  else if (STATIC) view = <Missing />
   else if (page === 'community') view = <Community key="all" />
   else if (page === 'u' && arg) view = <Community key={arg} author={decodeURIComponent(arg)} />
-  else if (page === 'mine') view = <Mine user={user} />
   else if (page === 'account') view = <Account onDone={setUser} next={url.searchParams.get('next')} />
-  else view = <section className="band"><h1>Page not found</h1><p className="lead"><Link to="/">Go to the home page</Link></p></section>
+  else view = <Missing />
 
   return (
     <>
       <nav>
-        <Link to="/" className="logo">37 Pockets</Link>
+        <Link to="/" className="logo"><Logo />ChipSmarts</Link>
         <div>
-          <Link to="/lab">Build and test</Link>
-          <Link to="/community">Community</Link>
-          {user && <Link to="/mine">My strategies</Link>}
-          {user ? <button className="text" onClick={signOut}>Sign out {user.username}</button> : <Link to="/account">Sign in</Link>}
+          <Link to="/">Practice</Link>
+          <Link to="/lab">Test a strategy</Link>
+          {!STATIC && <Link to="/community">Community</Link>}
+          {user && <Link to="/mine">Saved</Link>}
+          {STATIC ? null : user ? <button className="text" onClick={signOut}>Sign out {user.username}</button> : <Link to="/account">Sign in</Link>}
         </div>
       </nav>
       <main>{view}</main>
       <footer>
-        <p>37 Pockets is for education and entertainment. No real-money play, no betting advice. For adults of legal gambling age.</p>
+        <p>ChipSmarts is for education and entertainment. No real money is played here. For adults of legal gambling age.</p>
         <p>If gambling has stopped being fun, help is free. British Columbia: Gambling Support BC, 1-888-795-6111. United States: 1-800-GAMBLER.</p>
       </footer>
     </>

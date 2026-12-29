@@ -1,14 +1,16 @@
 {
-  "name": "pockets-web",
+  "name": "chipsmarts-web",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "wasm": "cargo build --manifest-path ../Cargo.toml -p chipsmarts-wasm --release --target wasm32-unknown-unknown && mkdir -p public && cp ../target/wasm32-unknown-unknown/release/chipsmarts_wasm.wasm public/engine.wasm",
+    "build:pages": "tsc --noEmit && vite build --mode pages --base ./ --outDir dist-pages"
   },
   "dependencies": {
-    "@fontsource-variable/bodoni-moda": "^6.0.0",
-    "@fontsource/jost": "^6.0.0",
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/unbounded": "^6.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

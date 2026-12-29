@@ -3,7 +3,7 @@
 use rand::{rngs::SmallRng, Rng, SeedableRng};
 use serde::{Deserialize, Serialize};
 
-pub const SESSIONS: usize = 2000;
+const SESSIONS: usize = 2000;
 const PATHS: usize = 40;
 const SAMPLE_SPINS: usize = 14;
 /// Smallest stake a table accepts, in dollars.
@@ -126,11 +126,20 @@ pub struct SampleSpin {
 }
 
 #[derive(Serialize)]
+pub struct Compared {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub stats: Stats,
+}
+
+#[derive(Serialize)]
 pub struct Report {
     pub stats: Stats,
     /// [spin, bankroll] points for a handful of sessions.
     pub paths: Vec<Vec<(u32, f64)>>,
     pub sample: Vec<SampleSpin>,
+    /// The classic systems at the same settings.
+    pub compare: Vec<Compared>,
 }
 
 #[derive(Serialize)]
@@ -425,13 +434,27 @@ fn stats(s: &Strategy, o: &Settings, pay: &[f64], rng: &mut SmallRng) -> Stats {
     }
 }
 
-pub fn quick_stats(s: &Strategy, o: &Settings) -> Stats {
-    stats(s, o, &payouts(&s.legs, o.wheel), &mut SmallRng::from_os_rng())
+fn quick_stats(s: &Strategy, o: &Settings, rng: &mut SmallRng) -> Stats {
+    stats(s, o, &payouts(&s.legs, o.wheel), rng)
 }
 
-pub fn report(s: &Strategy, o: &Settings) -> Report {
+/// Checks that a strategy and its settings are valid and fit together.
+pub fn check(s: &Strategy, o: &Settings) -> Result<(), String> {
+    o.check()?;
+    s.check()?;
+    s.check_wheel(o.wheel)
+}
+
+/// Results at the standard settings, so that saved strategies can be compared fairly.
+pub fn standard_stats(s: &Strategy, seed: u64) -> Stats {
+    // Bets on 00 can only be tested on an American wheel.
+    let wheel = if s.needs_american() { Wheel::American } else { Wheel::European };
+    quick_stats(s, &Settings { wheel, ..Settings::default() }, &mut SmallRng::seed_from_u64(seed))
+}
+
+pub fn simulate(s: &Strategy, o: &Settings, seed: u64) -> Report {
     let pay = payouts(&s.legs, o.wheel);
-    let mut rng = SmallRng::from_os_rng();
+    let mut rng = SmallRng::seed_from_u64(seed);
     let every = (o.spins / 120).max(1);
     let paths = (0..PATHS)
         .map(|_| {
@@ -456,7 +479,8 @@ pub fn report(s: &Strategy, o: &Settings) -> Report {
             sample.push(SampleSpin { pocket, stake, net, bankroll });
         }
     });
-    Report { stats: stats(s, o, &pay, &mut rng), paths, sample }
+    let compare = builtins().into_iter().map(|b| Compared { key: b.key, name: b.name, stats: quick_stats(&b.strategy, o, &mut rng) }).collect();
+    Report { stats: stats(s, o, &pay, &mut rng), paths, sample, compare }
 }
 
 pub fn builtins() -> Vec<Builtin> {
@@ -620,7 +644,7 @@ mod tests {
         let o = Settings::default();
         for b in builtins() {
             b.strategy.check().unwrap();
-            let st = quick_stats(&b.strategy, &o);
+            let st = quick_stats(&b.strategy, &o, &mut SmallRng::seed_from_u64(3));
             assert!((st.ahead + st.behind + st.broke - 1.0).abs() < 1e-9, "{}", b.key);
             assert!(st.top_bet <= o.table_limit);
         }

@@ -1,29 +1,45 @@
-# 37 Pockets
+# ChipSmarts
 
-Build, test, save and publish roulette strategies. React front end, Rust (axum) API, SQLite database.
+Learn roulette on a play-money table, then test any betting strategy against the real odds. React front end, Rust simulator.
 
-## Run it
+It runs in two ways from the same code:
 
-You need Node 22+ and a current stable Rust (rustup.rs), plus a C compiler for SQLite.
+- **In the browser only.** The Rust engine is compiled to WebAssembly and runs in the page. Strategies are saved in the visitor's browser and shared by link. GitHub Pages hosts this version.
+- **With the Rust server.** Adds accounts, saved strategies in SQLite and a public library.
+
+## Browser-only version
+
+You need Node 22+ and stable Rust with the WebAssembly target (`rustup target add wasm32-unknown-unknown`).
+
+```sh
+cd web
+npm install
+npm run wasm
+npm run dev -- --mode pages
+```
+
+Every push to `main` runs the tests, builds the site and deploys it to GitHub Pages (`.github/workflows/pages.yml`).
+
+## Server version
+
+You also need a C compiler for SQLite.
 
 ```sh
 cd web && npm install && npm run build
 cd ../server && cargo run --release
 ```
 
-Open http://localhost:8080. The Rust server also serves the built site.
+Open http://localhost:8080. While developing, keep `cargo run` going and run `npm run dev` in `web/`.
 
-While developing, keep `cargo run` going in `server/` and run `npm run dev` in `web/`. Vite serves the site at http://localhost:5173 and passes `/api` to the server.
+Tests: `cargo test --release`.
 
-Tests: `cargo test --release` in `server/`.
-
-## Settings (environment variables)
+## Server settings (environment variables)
 
 | Name | Default | Purpose |
 | --- | --- | --- |
 | `ADDR` | `127.0.0.1:8080` | Address to listen on |
 | `PORT` | not set | If set, listen on all addresses at this port instead of `ADDR` |
-| `DATABASE_PATH` | `pockets.db` | SQLite file, created on first run |
+| `DATABASE_PATH` | `chipsmarts.db` | SQLite file, created on first run |
 | `WEB_DIR` | `../web/dist` | Built front end |
 | `SECURE_COOKIE` | `false` | Set to `true` when served over HTTPS |
 
@@ -31,8 +47,8 @@ Tests: `cargo test --release` in `server/`.
 
 The Dockerfile builds one image. Mount a volume at `/data` to keep the database, and put an HTTPS proxy in front, because the image only sends sign-in cookies over HTTPS.
 
-    docker build -t 37-pockets .
-    docker run -p 8080:8080 -v pockets:/data 37-pockets
+    docker build -t chipsmarts .
+    docker run -p 8080:8080 -v chipsmarts:/data chipsmarts
 
 ### Railway
 
@@ -45,9 +61,11 @@ Before opening sign-ups to the public, add rate limiting by IP address at the pr
 
 ## Layout
 
-- `server/src/sim.rs`: wheel, strategy rules, simulator and tests
+- `engine/`: wheel, strategy rules, simulator and tests
+- `wasm/`: runs the engine inside a web page
 - `server/src/auth.rs`: accounts and sessions
 - `server/src/api.rs`: simulation, saved strategies, public library
+- `web/src/Practice.tsx`: the practice table
 - `web/src/Lab.tsx`: strategy builder
 - `web/src/Results.tsx`: percentages and charts
 

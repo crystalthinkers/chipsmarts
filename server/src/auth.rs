@@ -15,7 +15,7 @@ use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-const COOKIE: &str = "pockets_session";
+const COOKIE: &str = "chipsmarts_session";
 const SESSION_SECONDS: i64 = 30 * 24 * 3600;
 const MAX_FAILURES: u32 = 10;
 const FAILURE_WINDOW: i64 = 15 * 60;

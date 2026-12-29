@@ -3,9 +3,9 @@
 use crate::{
     auth::{self, User},
     now,
-    sim::{self, Settings, Stats, Strategy, Wheel},
     App, Fail,
 };
+use chipsmarts_engine::{self as engine, Settings, Stats, Strategy};
 use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
@@ -24,7 +24,7 @@ pub fn routes() -> Router<App> {
         .route("/signup", post(auth::signup))
         .route("/login", post(auth::login))
         .route("/logout", post(auth::logout))
-        .route("/builtins", get(|| async { Json(sim::builtins()) }))
+        .route("/builtins", get(|| async { Json(engine::builtins()) }))
         .route("/simulate", post(simulate))
         .route("/strategies", get(mine).post(create))
         .route("/strategies/{id}", get(one).put(update).delete(remove))
@@ -39,31 +39,9 @@ struct SimRequest {
     settings: Settings,
 }
 
-#[derive(Serialize)]
-struct Compared {
-    key: &'static str,
-    name: &'static str,
-    stats: Stats,
-}
-
-#[derive(Serialize)]
-struct SimResponse {
-    #[serde(flatten)]
-    report: sim::Report,
-    /// The classic systems at the same settings.
-    compare: Vec<Compared>,
-}
-
-async fn simulate(State(app): State<App>, Json(q): Json<SimRequest>) -> Result<Json<SimResponse>, Fail> {
-    q.settings.check().map_err(Fail::bad)?;
-    q.strategy.check().map_err(Fail::bad)?;
-    q.strategy.check_wheel(q.settings.wheel).map_err(Fail::bad)?;
-    app.heavy(move || {
-        let compare = sim::builtins().into_iter().map(|b| Compared { key: b.key, name: b.name, stats: sim::quick_stats(&b.strategy, &q.settings) }).collect();
-        SimResponse { report: sim::report(&q.strategy, &q.settings), compare }
-    })
-    .await
-    .map(Json)
+async fn simulate(State(app): State<App>, Json(q): Json<SimRequest>) -> Result<Json<engine::Report>, Fail> {
+    engine::check(&q.strategy, &q.settings).map_err(Fail::bad)?;
+    app.heavy(move || engine::simulate(&q.strategy, &q.settings, rand::random())).await.map(Json)
 }
 
 #[derive(Deserialize)]
@@ -107,14 +85,10 @@ async fn prepare(app: &App, d: Draft) -> Result<[String; 5], Fail> {
     if notes.chars().count() > 600 {
         return Err(Fail::bad("Keep the notes under 600 characters."));
     }
-    d.settings.check().map_err(Fail::bad)?;
-    d.strategy.check().map_err(Fail::bad)?;
-    d.strategy.check_wheel(d.settings.wheel).map_err(Fail::bad)?;
+    engine::check(&d.strategy, &d.settings).map_err(Fail::bad)?;
     let text = |v: serde_json::Result<String>| v.map_err(Fail::internal);
     let (strategy, settings) = (text(serde_json::to_string(&d.strategy))?, text(serde_json::to_string(&d.settings))?);
-    // Bets on 00 can only be tested on an American wheel.
-    let wheel = if d.strategy.needs_american() { Wheel::American } else { Wheel::European };
-    let stats = app.heavy(move || sim::quick_stats(&d.strategy, &Settings { wheel, ..Settings::default() })).await?;
+    let stats = app.heavy(move || engine::standard_stats(&d.strategy, rand::random())).await?;
     Ok([name, notes, strategy, settings, text(serde_json::to_string(&stats))?])
 }
 

@@ -1,79 +1,88 @@
 import { useEffect, useState } from 'react'
-import { getBuiltins, message, usd, type Builtin } from './api'
+import { api, getBuiltins, message, STANDARD, usd, type Builtin, type Report, type Stats } from './api'
+import { Practice } from './Practice'
+import { Outcome } from './Results'
 import { Link } from './router'
-import { useWheel } from './Wheel'
 
-const ODDS: [string, string, number][] = [
-  ['Red or black, odd or even, high or low', '1 to 1', 18],
-  ['Dozen or column', '2 to 1', 12],
-  ['Six line', '5 to 1', 6],
-  ['Corner', '8 to 1', 4],
-  ['Street', '11 to 1', 3],
-  ['Split', '17 to 1', 2],
-  ['Single number', '35 to 1', 1],
+const BETS: [string, number, number][] = [
+  ['Red, black, odd, even, low or high', 18, 1],
+  ['A dozen or a column', 12, 2],
+  ['Six numbers', 6, 5],
+  ['Four numbers', 4, 8],
+  ['Three numbers', 3, 11],
+  ['Two numbers', 2, 17],
+  ['One number', 1, 35],
 ]
 
 export function Home() {
-  const { wheel, results, spin, choice } = useWheel()
-  const [list, setList] = useState<Builtin[]>([])
+  const [list, setList] = useState<(Builtin & { stats: Stats })[]>()
   const [error, setError] = useState('')
   useEffect(() => {
-    getBuiltins().then(setList, e => setError(message(e)))
+    const load = async () => {
+      const classics = await getBuiltins()
+      const report = await api<Report>('/simulate', 'POST', { strategy: classics[0].strategy, settings: STANDARD })
+      setList(classics.map(b => ({ ...b, stats: report.compare.find(c => c.key === b.key)!.stats })))
+    }
+    load().catch(e => setError(message(e)))
   }, [])
 
   return (
     <>
       <header className="band hero">
-        <div>
-          <h1>Build a roulette strategy and see the real percentages</h1>
-          <p className="lead">Set your own rules or start from a classic system. Every test plays 2,000 sessions and shows how often you'd finish ahead, finish behind or go broke. No system beats the house edge, and here you can see why.</p>
-          <div className="acts"><Link className="btn go" to="/lab">Build and test</Link><button onClick={spin}>Spin the wheel</button></div>
-          {choice}
-          {results}
-        </div>
-        {wheel}
+        <h1>Learn roulette before you risk a dollar</h1>
+        <p className="lead">Tap the table to see what each bet covers, what it pays and how often it wins. It's all play money.</p>
+        <Practice />
       </header>
 
-      <section className="band">
-        <h2>Eight classic systems</h2>
-        <p className="lead">Open any of them in the lab, change the rules and save your own version.</p>
-        {error && <p className="error" role="alert">{error}</p>}
-        <div className="systems">
-          {list.map(b => (
-            <article key={b.key}>
-              <h3>{b.name}</h3>
-              <p>{b.how}</p>
-              <p className="soft">{b.verdict}</p>
-              <Link className="btn" to={'/lab?from=' + b.key}>Test {b.name}</Link>
-            </article>
+      <section className="band white">
+        <h2>Bigger payouts, same cost</h2>
+        <p className="lead">Long shots pay more because they win less. On a European wheel every one of these bets costs you the same on average: $2.70 for each $100 you put down.</p>
+        <div className="bets">
+          {BETS.map(([name, n, pays]) => (
+            <div key={n}><span>{name}</span><div className="bar"><i style={{ width: (n / 18) * 100 + '%' }} /></div><b>{(n / 0.37).toFixed(1)}%</b><span>pays {pays} to 1</span></div>
           ))}
+        </div>
+        <h3>The wheel you choose changes the price</h3>
+        <div className="edges">
+          <div><b>$1.35</b>per $100 on a French table, for even-money bets, because zero returns half your stake</div>
+          <div><b>$2.70</b>per $100 on a European wheel with a single 0</div>
+          <div><b>$5.26</b>per $100 on an American wheel with 0 and 00</div>
         </div>
       </section>
 
-      <section className="band red">
-        <h2>Why doubling runs out</h2>
-        <p className="lead">A Martingale player opening at $10 must stake $1,280 on the eighth spin of a losing run. Lose that too and $2,550 is gone, all in pursuit of a $10 profit. On a European wheel, the chance of meeting eight straight losses somewhere in 200 spins is about 37%.</p>
+      <section className="band yellow">
+        <h2>Why doubling after a loss runs out</h2>
+        <p className="lead">Start at $10 and an eighth straight loss takes your total to $2,550, all in pursuit of a $10 profit. In 200 spins on a European wheel, the chance of a losing run that long is about 37%.</p>
         <div className="streak">
           {Array.from({ length: 8 }, (_, i) => (
-            <div key={i}><span>Spin {i + 1}</span><s style={{ width: 2 ** i / 1.28 + '%' }} /><span>{usd(10 * 2 ** i)}</span></div>
+            <div key={i}><span>Spin {i + 1}</span><s style={{ width: 2 ** i / 1.28 + '%' }} /><b>{usd(10 * 2 ** i)}</b></div>
           ))}
         </div>
       </section>
 
-      <section className="band deep">
-        <h2>Pick the right wheel first</h2>
-        <p className="lead">The house edge is the average share of every bet the casino keeps. It comes from the zeros: payouts are set as if they weren't there.</p>
-        <div className="edges">
-          <div><b>1.35%</b>French, on even-money bets, where zero returns half your stake</div>
-          <div><b>2.70%</b>European, on every bet</div>
-          <div><b>5.26%</b>American, on nearly every bet</div>
+      <section className="band white">
+        <h2>Eight famous systems, tested</h2>
+        <p className="lead">Each played 2,000 sessions of 200 spins on a European wheel, with $1,000, a $10 opening bet and a $500 table limit.</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="saved">
+          {list ? list.map(b => (
+            <article key={b.key}>
+              <div>
+                <h3>{b.name}</h3>
+                <p>{b.how}</p>
+                <p className="soft">{b.verdict}</p>
+                <Link className="btn" to={'/lab?from=' + b.key}>Test {b.name}</Link>
+              </div>
+              <Outcome stats={b.stats} />
+            </article>
+          )) : !error && <p className="lead">Playing the sessions…</p>}
         </div>
-        <table>
-          <thead><tr><th>Bet</th><th>Pays</th><th>European chance</th><th>American chance</th></tr></thead>
-          <tbody>{ODDS.map(([a, b, n]) => <tr key={a}><td>{a}</td><td>{b}</td><td>{(n / 0.37).toFixed(1)}%</td><td>{(n / 0.38).toFixed(1)}%</td></tr>)}
-            <tr><td>First five (0, 00, 1, 2, 3)</td><td>6 to 1</td><td>Not offered</td><td>13.2%</td></tr>
-          </tbody>
-        </table>
+      </section>
+
+      <section className="band own">
+        <h2>Have a system of your own?</h2>
+        <p className="lead">Set the rules, from what you bet on to when you walk away, and see what would happen over 2,000 sessions.</p>
+        <Link className="btn go" to="/lab?from=flat">Test your strategy</Link>
       </section>
     </>
   )

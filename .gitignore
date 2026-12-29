@@ -1,6 +1,8 @@
 target/
 node_modules/
 dist/
+dist-pages/
+web/public/engine.wasm
 *.db
 *.db-shm
 *.db-wal

@@ -1,6 +1,5 @@
 mod api;
 mod auth;
-mod sim;
 
 use axum::{
     http::{header, HeaderValue, StatusCode},
@@ -115,7 +114,7 @@ CREATE INDEX IF NOT EXISTS strategies_public ON strategies(published, updated);
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let var = |name: &str, default: &str| env::var(name).unwrap_or_else(|_| default.into());
-    let db = Connection::open(var("DATABASE_PATH", "pockets.db"))?;
+    let db = Connection::open(var("DATABASE_PATH", "chipsmarts.db"))?;
     db.execute_batch(SCHEMA)?;
     db.execute("DELETE FROM sessions WHERE expires < ?1", [now()])?;
 
@@ -143,7 +142,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Hosts such as Railway choose the port and pass it in PORT.
     let addr = env::var("PORT").map_or_else(|_| var("ADDR", "127.0.0.1:8080"), |port| format!("0.0.0.0:{port}"));
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    println!("37 Pockets is running at http://{addr}");
+    println!("ChipSmarts is running at http://{addr}");
     axum::serve(listener, router)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
