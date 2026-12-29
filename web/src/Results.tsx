@@ -4,9 +4,11 @@ import { colour } from './Wheel'
 
 export function Outcome({ stats }: { stats: Stats }) {
   const parts = [['ahead', stats.ahead, 'finish ahead'], ['behind', stats.behind, 'finish level or behind'], ['broke', stats.broke, 'go broke']] as const
+  // One chip for each session in a hundred.
+  const up = Math.round(stats.ahead * 100), down = Math.min(100 - up, Math.round(stats.broke * 100))
   return (
     <div className="outcome">
-      <div className="split" aria-hidden="true">{parts.map(([k, v]) => <i key={k} className={k} style={{ width: v * 100 + '%' }} />)}</div>
+      <div className="hundred" aria-hidden="true">{Array.from({ length: 100 }, (_, i) => <i key={i} className={i < up ? 'ahead' : i < 100 - down ? 'behind' : 'broke'} />)}</div>
       <div className="shares">{parts.map(([k, v, text]) => <div key={k}><b className={k}>{pct(v)}</b>{text}</div>)}</div>
     </div>
   )
@@ -43,7 +45,7 @@ export function Results({ report, settings, name, hideKey }: { report: Report; s
   const figures: [string, string][] = [
     [pct(s.winChance, 1), 'chance to win a spin'],
     [pct(s.houseEdge, 2), 'house edge on each dollar'],
-    [usd(s.averageCost), 'average cost of a session'],
+    [usd(s.averageWagered), 'bet in total, on average'],
     [usd(s.medianFinish), 'typical finish'],
     [`${usd(s.lowFinish)} to ${usd(s.highFinish)}`, 'range of the middle 80%'],
     [usd(s.topBet), 'top bet in 9 of 10 sessions'],
@@ -54,6 +56,7 @@ export function Results({ report, settings, name, hideKey }: { report: Report; s
       <h2 className="verdict">{Math.round(s.ahead * 100)} of 100 sessions finish ahead, yet the average session costs {usd(s.averageCost)}</h2>
       <Outcome stats={s} />
       <div className="figs">{figures.map(([a, b]) => <div key={b}><b>{a}</b>{b}</div>)}</div>
+      <h3>Forty nights at the table</h3>
       <Paths paths={report.paths} settings={settings} />
       <p className="note">40 of the 2,000 sessions. Blue lines finish ahead, red lines finish level or behind.</p>
 

@@ -9,6 +9,12 @@ import { Link, go, useUrl } from './router'
 
 const Missing = () => <section className="band"><h1>Page not found</h1><p className="lead"><Link to="/">Go to the home page</Link></p></section>
 
+const TABS: [string, string, string][] = [
+  ['/', 'Practice', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v5M12 16v5M3 12h5M16 12h5M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'],
+  ['/lab', 'Test', 'M4 20V10M10 20V4M16 20v-8M21 20H3'],
+  ['/mine', 'Saved', 'M6 3h12v18l-6-4.5L6 21z'],
+]
+
 export function App() {
   const url = useUrl()
   const [user, setUser] = useState<User | null | undefined>()
@@ -23,6 +29,7 @@ export function App() {
     go('/')
   }
 
+  const here = page === '' ? '/' : page === 's' || page === 'mine' ? '/mine' : '/' + page
   let view
   if (page === '') view = <Home />
   else if (page === 'lab' || page === 's') view = <Lab key={url.pathname + url.search} user={user} id={page === 's' ? Number(arg) : undefined} from={url.searchParams.get('from')} share={url.searchParams.get('share')} />
@@ -37,15 +44,18 @@ export function App() {
     <>
       <nav>
         <Link to="/" className="logo"><Logo />ChipSmarts</Link>
-        <div>
-          <Link to="/">Practice</Link>
-          <Link to="/lab">Test a strategy</Link>
+        <div className={STATIC ? 'links' : ''}>
+          <Link to="/" aria-current={here === '/' ? 'page' : undefined}>Practice</Link>
+          <Link to="/lab" aria-current={here === '/lab' ? 'page' : undefined}>Test a strategy</Link>
           {!STATIC && <Link to="/community">Community</Link>}
-          {user && <Link to="/mine">Saved</Link>}
+          {user && <Link to="/mine" aria-current={here === '/mine' ? 'page' : undefined}>Saved</Link>}
           {STATIC ? null : user ? <button className="text" onClick={signOut}>Sign out {user.username}</button> : <Link to="/account">Sign in</Link>}
         </div>
       </nav>
       <main>{view}</main>
+      <div className="tabs">
+        {TABS.map(([to, name, d]) => <Link key={to} to={to} aria-current={here === to ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{name}</Link>)}
+      </div>
       <footer>
         <p>ChipSmarts is for education and entertainment. No real money is played here. For adults of legal gambling age.</p>
         <p>If gambling has stopped being fun, help is free. British Columbia: Gambling Support BC, 1-888-795-6111. United States: 1-800-GAMBLER.</p>

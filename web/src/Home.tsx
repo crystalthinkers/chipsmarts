@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, getBuiltins, message, STANDARD, usd, type Builtin, type Report, type Stats } from './api'
+import { Picker } from './Picker'
 import { Practice } from './Practice'
+import { Quiz } from './Quiz'
 import { Outcome } from './Results'
 import { Link } from './router'
 
@@ -17,6 +19,8 @@ const BETS: [string, number, number][] = [
 export function Home() {
   const [list, setList] = useState<(Builtin & { stats: Stats })[]>()
   const [error, setError] = useState('')
+  const [key, setKey] = useState('martingale')
+  const shown = list?.find(b => b.key === key)
   useEffect(() => {
     const load = async () => {
       const classics = await getBuiltins()
@@ -30,9 +34,27 @@ export function Home() {
     <>
       <header className="band hero">
         <h1>Learn roulette before you risk a dollar</h1>
-        <p className="lead">Tap the table to see what each bet covers, what it pays and how often it wins. It's all play money.</p>
+        <p className="lead">A free practice table that shows you the odds behind every bet.</p>
         <Practice />
       </header>
+
+      <section className="band white">
+        <h2>Do the famous systems work?</h2>
+        <p className="lead">We played each one for 2,000 sessions of 200 spins, with $1,000 and a $10 opening bet. Each chip below is one session in a hundred.</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        {list && shown ? <>
+          <Picker list={list} value={shown.key} pick={b => setKey(b.key)} />
+          <div className="system">
+            <div>
+              <h3>{shown.name}</h3>
+              <p>{shown.how}</p>
+              <p className="soft">{shown.verdict}</p>
+              <Link className="btn go" to={'/lab?from=' + shown.key}>Change it and test it</Link>
+            </div>
+            <Outcome stats={shown.stats} />
+          </div>
+        </> : !error && <p className="lead">Playing the sessions…</p>}
+      </section>
 
       <section className="band white">
         <h2>Bigger payouts, same cost</h2>
@@ -61,28 +83,14 @@ export function Home() {
       </section>
 
       <section className="band white">
-        <h2>Eight famous systems, tested</h2>
-        <p className="lead">Each played 2,000 sessions of 200 spins on a European wheel, with $1,000, a $10 opening bet and a $500 table limit.</p>
-        {error && <p className="error" role="alert">{error}</p>}
-        <div className="saved">
-          {list ? list.map(b => (
-            <article key={b.key}>
-              <div>
-                <h3>{b.name}</h3>
-                <p>{b.how}</p>
-                <p className="soft">{b.verdict}</p>
-                <Link className="btn" to={'/lab?from=' + b.key}>Test {b.name}</Link>
-              </div>
-              <Outcome stats={b.stats} />
-            </article>
-          )) : !error && <p className="lead">Playing the sessions…</p>}
-        </div>
+        <h2>Six questions before you play</h2>
+        <Quiz />
       </section>
 
       <section className="band own">
         <h2>Have a system of your own?</h2>
         <p className="lead">Set the rules, from what you bet on to when you walk away, and see what would happen over 2,000 sessions.</p>
-        <Link className="btn go" to="/lab?from=flat">Test your strategy</Link>
+        <Link className="btn go" to="/lab?from=build">Test your strategy</Link>
       </section>
     </>
   )

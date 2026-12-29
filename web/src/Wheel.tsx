@@ -15,12 +15,13 @@ const pocket = (r1: number, r2: number, i: number, A: number) => {
   return `M${pt(r2, a)}A${r2} ${r2} 0 0 1 ${pt(r2, b)}L${pt(r1, b)}A${r1} ${r1} 0 0 0 ${pt(r1, a)}Z`
 }
 
-export function Wheel({ american, turn }: { american: boolean; turn: number }) {
+export function Wheel({ american, turn, rolling, result }: { american: boolean; turn: number; rolling: boolean; result?: string }) {
   const numbers = order(american), A = 360 / numbers.length
   return (
     <svg className="wheel" viewBox="0 0 612 612" role="img" aria-label={american ? 'American wheel with 0 and 00' : 'European wheel with a single 0'}>
       <defs>
         <linearGradient id="wood" x2="1" y2="1"><stop stopColor="#b5622f" /><stop offset="1" stopColor="#521f12" /></linearGradient>
+        <radialGradient id="pearl" cx=".35" cy=".3"><stop stopColor="#fff" /><stop offset="1" stopColor="#c9cfe8" /></radialGradient>
         <linearGradient id="brass" x2="1" y2="1"><stop stopColor="#ffeab0" /><stop offset="1" stopColor="#b17a22" /></linearGradient>
       </defs>
       <ellipse cx="314" cy="322" rx="286" ry="282" fill="#0d1766" />
@@ -42,8 +43,8 @@ export function Wheel({ american, turn }: { american: boolean; turn: number }) {
         <circle cx="300" cy="300" r="40" fill="url(#brass)" />
         <circle cx="300" cy="300" r="19" fill="#8a5a1a" />
       </g>
-      <circle cx="303" cy="143" r="11" fill="#0006" />
-      <circle cx="300" cy="138" r="11" fill="#fff" />
+      {result && <g className="landed"><circle cx="300" cy="300" r="104" fill={colour(result)} stroke="#fff" strokeWidth="8" /><text x="300" y="340" textAnchor="middle" fill="#fff" fontWeight="800" fontSize="112">{result}</text></g>}
+      <g key={turn} className={rolling ? 'ball rolling' : 'ball'}><g><circle cx="304" cy="144" r="13" fill="#0006" /><circle cx="300" cy="138" r="13" fill="url(#pearl)" /></g></g>
     </svg>
   )
 }
