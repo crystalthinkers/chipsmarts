@@ -1,0 +1,80 @@
+import { useEffect, useRef, useState } from 'react'
+import { pct, usd, type Report, type Settings, type Stats } from './api'
+import { colour } from './Wheel'
+
+export function Outcome({ stats }: { stats: Stats }) {
+  const parts = [['ahead', stats.ahead, 'finish ahead'], ['behind', stats.behind, 'finish level or behind'], ['broke', stats.broke, 'go broke']] as const
+  return (
+    <div className="outcome">
+      <div className="split" aria-hidden="true">{parts.map(([k, v]) => <i key={k} className={k} style={{ width: v * 100 + '%' }} />)}</div>
+      <div className="shares">{parts.map(([k, v, text]) => <div key={k}><b className={k}>{pct(v)}</b>{text}</div>)}</div>
+    </div>
+  )
+}
+
+function Paths({ paths, settings }: { paths: Report['paths']; settings: Settings }) {
+  const ref = useRef<SVGSVGElement>(null)
+  const [w, setW] = useState(700)
+  useEffect(() => {
+    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width))
+    ro.observe(ref.current!)
+    return () => ro.disconnect()
+  }, [])
+  const h = 320, start = settings.bankroll
+  const top = Math.max(start * 1.25, ...paths.flat().map(p => p[1])) * 1.04
+  const x = (i: number) => (i / settings.spins) * (w - 4) + 2
+  const y = (v: number) => h - 26 - (v / top) * (h - 40)
+  return (
+    <svg ref={ref} className="paths" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Bankroll over time for 40 simulated sessions">
+      {paths.map((p, i) => (
+        <path key={i} d={'M' + p.map(([a, b]) => x(a).toFixed(1) + ' ' + y(b).toFixed(1)).join('L')} fill="none" stroke={p[p.length - 1][1] > start ? 'var(--brass)' : 'var(--pink)'} strokeWidth="1.4" opacity=".62" />
+      ))}
+      <path d={`M0 ${y(start)}H${w}`} stroke="#fff" strokeDasharray="5 5" />
+      <path d={`M0 ${y(0)}H${w}`} stroke="#fff" opacity=".6" />
+      <text x="2" y={h - 6}>$0, spin 1</text>
+      <text x={w - 2} y={h - 6} textAnchor="end">spin {settings.spins}</text>
+      <text x="6" y={y(start) - 7} className="start">Start {usd(start)}</text>
+    </svg>
+  )
+}
+
+export function Results({ report, settings, name, hideKey }: { report: Report; settings: Settings; name: string; hideKey?: string }) {
+  const s = report.stats
+  const figures: [string, string][] = [
+    [pct(s.winChance, 1), 'chance to win a spin'],
+    [pct(s.houseEdge, 2), 'house edge on each dollar'],
+    [usd(s.averageCost), 'average cost of a session'],
+    [usd(s.medianFinish), 'typical finish'],
+    [`${usd(s.lowFinish)} to ${usd(s.highFinish)}`, 'range of the middle 80%'],
+    [usd(s.topBet), 'top bet in 9 of 10 sessions'],
+  ]
+  const rows = [{ key: 'you', name, stats: s }, ...report.compare.filter(c => c.key !== hideKey)].sort((a, b) => b.stats.ahead - a.stats.ahead)
+  return (
+    <>
+      <Outcome stats={s} />
+      <div className="figs">{figures.map(([a, b]) => <div key={b}><b>{a}</b>{b}</div>)}</div>
+      <Paths paths={report.paths} settings={settings} />
+      <p className="note">40 of the 2,000 sessions. Gold lines finish ahead, pink lines finish level or behind.</p>
+
+      <h3>One session, spin by spin</h3>
+      <div className="chips">
+        {report.sample.map((c, i) => (
+          <div key={i}><b style={{ background: colour(c.pocket), outlineColor: colour(c.pocket) }}>{c.pocket}</b>bet {usd(c.stake)}<br />{c.net > 0 ? 'won ' + usd(c.net) : c.net < 0 ? 'lost ' + usd(-c.net) : 'level'}</div>
+        ))}
+      </div>
+
+      <h3>Against the classics</h3>
+      <div className="cmp">
+        <div className="h"><span>Strategy</span><span>Finish ahead</span><span>Go broke</span><span>Average cost</span></div>
+        {rows.map(r => (
+          <div key={r.key} className={r.key === 'you' ? 'on' : ''}>
+            <span>{r.name}</span>
+            <div className="bar"><i style={{ width: r.stats.ahead * 100 + '%' }} /><em className={r.stats.ahead > 0.3 ? 'in' : ''}>{pct(r.stats.ahead)}</em></div>
+            <span>{pct(r.stats.broke)}</span><span>{usd(r.stats.averageCost)}</span>
+          </div>
+        ))}
+      </div>
+      <p className="note">Average cost is the house edge multiplied by the average amount bet. Percentages come from random simulation and move by a point or two between runs.</p>
+    </>
+  )
+}

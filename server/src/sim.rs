@@ -1,0 +1,621 @@
+//! Roulette rules, strategy definitions and the Monte Carlo simulator.
+
+use rand::{rngs::SmallRng, Rng, SeedableRng};
+use serde::{Deserialize, Serialize};
+
+pub const SESSIONS: usize = 2000;
+const PATHS: usize = 40;
+const SAMPLE_SPINS: usize = 14;
+/// Smallest stake a table accepts, in dollars.
+const MIN_STAKE: f64 = 1.0;
+/// Pocket 37 is the double zero on an American wheel.
+const DOUBLE_ZERO: usize = 37;
+const REDS: [usize; 18] = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Wheel {
+    European,
+    /// Single zero, and even-money bets get half back when zero lands.
+    French,
+    American,
+}
+
+impl Wheel {
+    fn pockets(self) -> usize {
+        if self == Wheel::American { 38 } else { 37 }
+    }
+}
+
+/// One part of the bet: what it covers and its share of the stake, in percent.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Leg {
+    /// red, black, odd, even, low, high, dozen1-3, col1-3, six1-6 or n0-n36
+    pub cover: String,
+    pub share: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "lowercase")]
+pub enum Step {
+    Same,
+    Reset,
+    /// Change the last stake by this percentage.
+    Percent { by: f64 },
+    /// Change the last stake by this many opening bets.
+    Units { by: f64 },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase", rename_all_fields = "camelCase")]
+pub enum Progression {
+    Rules {
+        on_loss: Step,
+        on_win: Step,
+        /// Return to the opening bet after this many wins in a row. 0 is never.
+        reset_after_wins: u32,
+        reset_after_losses: u32,
+    },
+    Fibonacci,
+    Labouchere { line: Vec<f64> },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Stake {
+    /// The opening bet is the dollar amount in the settings.
+    Fixed,
+    /// The opening bet is a percentage of the current bankroll.
+    Percent { pct: f64 },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Strategy {
+    pub legs: Vec<Leg>,
+    pub progression: Progression,
+    pub stake: Stake,
+    /// Leave once ahead by this share of the starting bankroll. 0 is never.
+    pub stop_win_pct: f64,
+    pub stop_loss_pct: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub wheel: Wheel,
+    pub bankroll: f64,
+    pub opening_bet: f64,
+    pub table_limit: f64,
+    pub spins: u32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { wheel: Wheel::European, bankroll: 1000.0, opening_bet: 10.0, table_limit: 500.0, spins: 200 }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stats {
+    /// Chance that a single spin makes a profit.
+    pub win_chance: f64,
+    /// Average share of each dollar bet that the house keeps.
+    pub house_edge: f64,
+    pub ahead: f64,
+    pub behind: f64,
+    pub broke: f64,
+    pub average_wagered: f64,
+    /// House edge times average amount wagered.
+    pub average_cost: f64,
+    pub low_finish: f64,
+    pub median_finish: f64,
+    pub high_finish: f64,
+    /// Nine sessions in ten never bet more than this.
+    pub top_bet: f64,
+}
+
+#[derive(Serialize)]
+pub struct SampleSpin {
+    pub pocket: String,
+    pub stake: f64,
+    pub net: f64,
+    pub bankroll: f64,
+}
+
+#[derive(Serialize)]
+pub struct Report {
+    pub stats: Stats,
+    /// [spin, bankroll] points for a handful of sessions.
+    pub paths: Vec<Vec<(u32, f64)>>,
+    pub sample: Vec<SampleSpin>,
+}
+
+#[derive(Serialize)]
+pub struct Builtin {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub how: &'static str,
+    pub verdict: &'static str,
+    pub strategy: Strategy,
+}
+
+fn covers(name: &str, p: usize) -> bool {
+    if name == "n0" {
+        return p == 0;
+    }
+    if p == 0 || p == DOUBLE_ZERO {
+        return false;
+    }
+    let tail = |prefix: &str| name.strip_prefix(prefix).and_then(|t| t.parse::<usize>().ok());
+    match name {
+        "red" => REDS.contains(&p),
+        "black" => !REDS.contains(&p),
+        "odd" => p % 2 == 1,
+        "even" => p % 2 == 0,
+        "low" => p <= 18,
+        "high" => p >= 19,
+        _ => {
+            if let Some(n) = tail("dozen") {
+                (p - 1) / 12 + 1 == n
+            } else if let Some(n) = tail("col") {
+                (p - 1) % 3 + 1 == n
+            } else if let Some(n) = tail("six") {
+                (p - 1) / 6 + 1 == n
+            } else {
+                tail("n") == Some(p)
+            }
+        }
+    }
+}
+
+/// Net profit per dollar staked, for each pocket.
+fn payouts(legs: &[Leg], wheel: Wheel) -> Vec<f64> {
+    (0..wheel.pockets())
+        .map(|p| {
+            let back: f64 = legs
+                .iter()
+                .map(|l| {
+                    let size = (0..37).filter(|&q| covers(&l.cover, q)).count();
+                    let returned = if covers(&l.cover, p) {
+                        36.0 / size as f64
+                    } else if p == 0 && size == 18 && wheel == Wheel::French {
+                        0.5
+                    } else {
+                        0.0
+                    };
+                    l.share / 100.0 * returned
+                })
+                .sum();
+            // Keep exact break-even spins at zero despite rounding.
+            let net = back - 1.0;
+            if net.abs() < 1e-9 { 0.0 } else { net }
+        })
+        .collect()
+}
+
+fn between(v: f64, lo: f64, hi: f64, what: &str) -> Result<(), String> {
+    if v.is_finite() && v >= lo && v <= hi {
+        Ok(())
+    } else {
+        Err(format!("{what} must be between {lo} and {hi}."))
+    }
+}
+
+impl Settings {
+    pub fn check(&self) -> Result<(), String> {
+        between(self.bankroll, 10.0, 1e6, "Bankroll")?;
+        between(self.opening_bet, 1.0, 1e5, "Opening bet")?;
+        between(self.table_limit, 1.0, 1e6, "Table limit")?;
+        between(self.spins as f64, 10.0, 1000.0, "Spins")?;
+        if self.opening_bet > self.bankroll {
+            return Err("The opening bet can't be larger than the bankroll.".into());
+        }
+        if self.opening_bet > self.table_limit {
+            return Err("The opening bet can't be larger than the table limit.".into());
+        }
+        Ok(())
+    }
+}
+
+impl Strategy {
+    pub fn check(&self) -> Result<(), String> {
+        if self.legs.is_empty() || self.legs.len() > 10 {
+            return Err("Choose between 1 and 10 places to bet.".into());
+        }
+        for l in &self.legs {
+            between(l.share, 0.1, 100.0, "Each share of the bet")?;
+            if !(0..37).any(|p| covers(&l.cover, p)) {
+                return Err("One of the bets isn't on the roulette table.".into());
+            }
+        }
+        let total: f64 = self.legs.iter().map(|l| l.share).sum();
+        if (total - 100.0).abs() > 0.05 {
+            return Err(format!("The shares of your bet add up to {:.1}%. They need to total 100%.", total));
+        }
+        let step = |s: &Step| match s {
+            Step::Percent { by } => between(*by, -95.0, 900.0, "Percentage change"),
+            Step::Units { by } => between(*by, -100.0, 100.0, "Change in opening bets"),
+            _ => Ok(()),
+        };
+        match &self.progression {
+            Progression::Rules { on_loss, on_win, reset_after_wins, reset_after_losses } => {
+                step(on_loss)?;
+                step(on_win)?;
+                between((*reset_after_wins).max(*reset_after_losses) as f64, 0.0, 100.0, "Streak length")?;
+            }
+            Progression::Labouchere { line } => {
+                if line.is_empty() || line.len() > 20 {
+                    return Err("The Labouchère line needs between 1 and 20 numbers.".into());
+                }
+                for &n in line {
+                    between(n, 0.1, 100.0, "Each number in the line")?;
+                }
+            }
+            Progression::Fibonacci => {}
+        }
+        if let Stake::Percent { pct } = self.stake {
+            between(pct, 0.1, 100.0, "Bankroll percentage")?;
+        }
+        between(self.stop_win_pct, 0.0, 1000.0, "Stop-win percentage")?;
+        between(self.stop_loss_pct, 0.0, 100.0, "Stop-loss percentage")
+    }
+}
+
+/// Where a progression has got to. Stakes are counted in opening bets.
+struct Progress<'a> {
+    rule: &'a Progression,
+    units: f64,
+    wins: u32,
+    losses: u32,
+    fib: (f64, f64),
+    line: Vec<f64>,
+}
+
+fn opening_line(line: &[f64]) -> Vec<f64> {
+    // Scale the line so that its first bet is exactly one opening bet.
+    let first = if line.len() > 1 { line[0] + line[line.len() - 1] } else { line[0] };
+    line.iter().map(|n| n / first).collect()
+}
+
+impl<'a> Progress<'a> {
+    fn new(rule: &'a Progression) -> Self {
+        let line = if let Progression::Labouchere { line } = rule { opening_line(line) } else { vec![] };
+        Progress { rule, units: 1.0, wins: 0, losses: 0, fib: (0.0, 1.0), line }
+    }
+
+    fn stake(&self) -> f64 {
+        match self.rule {
+            Progression::Rules { .. } => self.units,
+            Progression::Fibonacci => self.fib.1,
+            Progression::Labouchere { .. } => match self.line.as_slice() {
+                [one] => *one,
+                [first, .., last] => first + last,
+                [] => 1.0,
+            },
+        }
+    }
+
+    fn advance(&mut self, won: bool, staked: f64) {
+        match self.rule {
+            Progression::Rules { on_loss, on_win, reset_after_wins, reset_after_losses } => {
+                if won {
+                    self.wins += 1;
+                    self.losses = 0;
+                } else {
+                    self.losses += 1;
+                    self.wins = 0;
+                }
+                let next = match if won { on_win } else { on_loss } {
+                    Step::Same => staked,
+                    Step::Reset => 1.0,
+                    Step::Percent { by } => staked * (1.0 + by / 100.0),
+                    Step::Units { by } => staked + by,
+                };
+                self.units = next.clamp(1.0, 1e9);
+                let (streak, limit) = if won { (&mut self.wins, *reset_after_wins) } else { (&mut self.losses, *reset_after_losses) };
+                if limit > 0 && *streak >= limit {
+                    *streak = 0;
+                    self.units = 1.0;
+                }
+            }
+            Progression::Fibonacci => {
+                let back = |(a, b): (f64, f64)| if a < 1.0 { (0.0, 1.0) } else { (b - a, a) };
+                let (a, b) = self.fib;
+                self.fib = if won { back(back((a, b))) } else if b < 1e12 { (b, a + b) } else { (a, b) };
+            }
+            Progression::Labouchere { line } => {
+                if won {
+                    self.line.pop();
+                    if !self.line.is_empty() {
+                        self.line.remove(0);
+                    }
+                    if self.line.is_empty() {
+                        self.line = opening_line(line);
+                    }
+                } else {
+                    self.line.push(staked);
+                }
+            }
+        }
+    }
+}
+
+struct Outcome {
+    bankroll: f64,
+    wagered: f64,
+    top: f64,
+    broke: bool,
+}
+
+fn session(s: &Strategy, o: &Settings, pay: &[f64], rng: &mut SmallRng, mut each: impl FnMut(u32, usize, f64, f64, f64)) -> Outcome {
+    let mut out = Outcome { bankroll: o.bankroll, wagered: 0.0, top: 0.0, broke: false };
+    let mut progress = Progress::new(&s.progression);
+    let ceiling = if s.stop_win_pct > 0.0 { o.bankroll * (1.0 + s.stop_win_pct / 100.0) } else { f64::INFINITY };
+    let floor = if s.stop_loss_pct > 0.0 { o.bankroll * (1.0 - s.stop_loss_pct / 100.0) } else { f64::NEG_INFINITY };
+    let cannot_open = |b: f64| b < if matches!(s.stake, Stake::Fixed) { o.opening_bet } else { MIN_STAKE };
+    for spin in 1..=o.spins {
+        if cannot_open(out.bankroll) || out.bankroll >= ceiling || out.bankroll <= floor {
+            break;
+        }
+        let base = match s.stake {
+            Stake::Fixed => o.opening_bet,
+            Stake::Percent { pct } => (out.bankroll * pct / 100.0).max(MIN_STAKE),
+        };
+        let stake = (progress.stake() * base).max(MIN_STAKE).min(o.table_limit).min(out.bankroll);
+        let pocket = rng.random_range(0..pay.len());
+        let net = stake * pay[pocket];
+        out.bankroll += net;
+        out.wagered += stake;
+        out.top = out.top.max(stake);
+        if net != 0.0 {
+            progress.advance(net > 0.0, stake / base);
+        }
+        each(spin, pocket, stake, net, out.bankroll);
+    }
+    out.broke = cannot_open(out.bankroll);
+    out
+}
+
+fn stats(s: &Strategy, o: &Settings, pay: &[f64], rng: &mut SmallRng) -> Stats {
+    let n = SESSIONS as f64;
+    let runs: Vec<Outcome> = (0..SESSIONS).map(|_| session(s, o, pay, rng, |_, _, _, _, _| {})).collect();
+    let share = |f: &dyn Fn(&Outcome) -> bool| runs.iter().filter(|r| f(r)).count() as f64 / n;
+    let ahead = share(&|r| r.bankroll > o.bankroll + 1e-6);
+    let broke = share(&|r| r.broke);
+    let sorted = |f: &dyn Fn(&Outcome) -> f64| {
+        let mut v: Vec<f64> = runs.iter().map(f).collect();
+        v.sort_by(f64::total_cmp);
+        v
+    };
+    let (finish, tops) = (sorted(&|r| r.bankroll), sorted(&|r| r.top));
+    let at = |v: &[f64], q: f64| v[(q * (n - 1.0)) as usize];
+    let average_wagered = runs.iter().map(|r| r.wagered).sum::<f64>() / n;
+    let house_edge = -pay.iter().sum::<f64>() / pay.len() as f64;
+    Stats {
+        win_chance: pay.iter().filter(|&&r| r > 0.0).count() as f64 / pay.len() as f64,
+        house_edge,
+        ahead,
+        broke,
+        behind: (1.0 - ahead - broke).max(0.0),
+        average_wagered,
+        average_cost: house_edge * average_wagered,
+        low_finish: at(&finish, 0.1),
+        median_finish: at(&finish, 0.5),
+        high_finish: at(&finish, 0.9),
+        top_bet: at(&tops, 0.9),
+    }
+}
+
+pub fn quick_stats(s: &Strategy, o: &Settings) -> Stats {
+    stats(s, o, &payouts(&s.legs, o.wheel), &mut SmallRng::from_os_rng())
+}
+
+pub fn report(s: &Strategy, o: &Settings) -> Report {
+    let pay = payouts(&s.legs, o.wheel);
+    let mut rng = SmallRng::from_os_rng();
+    let every = (o.spins / 120).max(1);
+    let paths = (0..PATHS)
+        .map(|_| {
+            let mut path = vec![(0, o.bankroll)];
+            let mut last = (0, o.bankroll);
+            session(s, o, &pay, &mut rng, |spin, _, _, _, b| {
+                last = (spin, b.round());
+                if spin % every == 0 {
+                    path.push(last);
+                }
+            });
+            if path[path.len() - 1].0 != last.0 {
+                path.push(last);
+            }
+            path
+        })
+        .collect();
+    let mut sample = vec![];
+    session(s, o, &pay, &mut rng, |_, p, stake, net, bankroll| {
+        if sample.len() < SAMPLE_SPINS {
+            let pocket = if p == DOUBLE_ZERO { "00".to_string() } else { p.to_string() };
+            sample.push(SampleSpin { pocket, stake, net, bankroll });
+        }
+    });
+    Report { stats: stats(s, o, &pay, &mut rng), paths, sample }
+}
+
+pub fn builtins() -> Vec<Builtin> {
+    use Step::*;
+    let leg = |cover: &str, share| Leg { cover: cover.into(), share };
+    let make = |legs, progression| Strategy { legs, progression, stake: Stake::Fixed, stop_win_pct: 0.0, stop_loss_pct: 0.0 };
+    let rules = |on_loss, on_win, reset_after_wins| Progression::Rules { on_loss, on_win, reset_after_wins, reset_after_losses: 0 };
+    let red = || vec![leg("red", 100.0)];
+    vec![
+        Builtin {
+            key: "flat",
+            name: "Flat betting",
+            how: "Bet the same amount every spin, whatever happens.",
+            verdict: "The cheapest and calmest way to play. Your bankroll lasts longest, but there are no dramatic recoveries.",
+            strategy: make(red(), rules(Same, Same, 0)),
+        },
+        Builtin {
+            key: "martingale",
+            name: "Martingale",
+            how: "Double your bet after every loss. After a win, go back to the opening bet.",
+            verdict: "Wins a little on most short sessions, then gives it all back in one bad run. The table limit is what breaks it.",
+            strategy: make(red(), rules(Percent { by: 100.0 }, Reset, 0)),
+        },
+        Builtin {
+            key: "paroli",
+            name: "Paroli",
+            how: "Double your bet after each win. Go back to the opening bet after a loss, or after three wins in a row.",
+            verdict: "The Martingale turned around. Losses stay small and a streak pays seven times the opening bet, but streaks of three are uncommon.",
+            strategy: make(red(), rules(Reset, Percent { by: 100.0 }, 3)),
+        },
+        Builtin {
+            key: "dalembert",
+            name: "D'Alembert",
+            how: "Raise your bet by one opening bet after a loss. Lower it by one after a win.",
+            verdict: "A gentler climb than doubling. It relies on wins and losses evening out, which the wheel never promises.",
+            strategy: make(red(), rules(Units { by: 1.0 }, Units { by: -1.0 }, 0)),
+        },
+        Builtin {
+            key: "fibonacci",
+            name: "Fibonacci",
+            how: "Move one step along 1, 1, 2, 3, 5, 8, 13 after a loss. Move back two steps after a win.",
+            verdict: "Climbs slower than the Martingale, but one win no longer recovers everything you lost.",
+            strategy: make(red(), Progression::Fibonacci),
+        },
+        Builtin {
+            key: "labouchere",
+            name: "Labouchère",
+            how: "Write a line such as 1, 2, 3, 4 and bet the sum of the two ends. Cross both off after a win. Add the lost bet to the end after a loss.",
+            verdict: "Finishing the line wins its total. Long losing runs stretch the line and push the bets up quickly.",
+            strategy: make(red(), Progression::Labouchere { line: vec![1.0, 2.0, 3.0, 4.0] }),
+        },
+        Builtin {
+            key: "bond",
+            name: "James Bond",
+            how: "Split a flat stake three ways: 70% on 19 to 36, 25% on 13 to 18, and 5% on zero.",
+            verdict: "Covers 25 of the 37 pockets, so you win about two spins in three. Any number from 1 to 12 takes the whole stake.",
+            strategy: make(vec![leg("high", 70.0), leg("six3", 25.0), leg("n0", 5.0)], rules(Same, Same, 0)),
+        },
+        Builtin {
+            key: "number",
+            name: "Single number",
+            how: "Put the same flat bet on one number every spin.",
+            verdict: "Long dry spells broken by a 35 to 1 payout, at the same edge per dollar as red or black on a European wheel.",
+            strategy: make(vec![leg("n17", 100.0)], rules(Same, Same, 0)),
+        },
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn get(key: &str) -> Strategy {
+        builtins().into_iter().find(|b| b.key == key).unwrap().strategy
+    }
+
+    fn edge(key: &str, wheel: Wheel) -> f64 {
+        let pay = payouts(&get(key).legs, wheel);
+        -pay.iter().sum::<f64>() / pay.len() as f64
+    }
+
+    /// Stakes for a fixed run of results.
+    fn stakes(key: &str, results: &[bool]) -> Vec<f64> {
+        let s = get(key);
+        let mut p = Progress::new(&s.progression);
+        results
+            .iter()
+            .map(|&won| {
+                let x = p.stake();
+                p.advance(won, x);
+                (x * 100.0).round() / 100.0
+            })
+            .collect()
+    }
+
+    #[test]
+    fn house_edges_match_the_published_odds() {
+        for (key, wheel, want) in [
+            ("flat", Wheel::European, 1.0 / 37.0),
+            ("flat", Wheel::French, 0.5 / 37.0),
+            ("flat", Wheel::American, 2.0 / 38.0),
+            ("number", Wheel::European, 1.0 / 37.0),
+            ("number", Wheel::French, 1.0 / 37.0),
+            ("bond", Wheel::European, 1.0 / 37.0),
+            ("bond", Wheel::American, 2.0 / 38.0),
+        ] {
+            assert!((edge(key, wheel) - want).abs() < 1e-12, "{key} {wheel:?}");
+        }
+    }
+
+    #[test]
+    fn progressions_follow_their_rules() {
+        let run = [false, false, false, true, true, false, true];
+        assert_eq!(stakes("martingale", &run), [1., 2., 4., 8., 1., 1., 2.]);
+        assert_eq!(stakes("dalembert", &run), [1., 2., 3., 4., 3., 2., 3.]);
+        assert_eq!(stakes("fibonacci", &run), [1., 1., 2., 3., 1., 1., 1.]);
+        assert_eq!(stakes("labouchere", &run), [1., 1.2, 1.4, 1.6, 1.6, 1.6, 2.2]);
+        assert_eq!(stakes("paroli", &[true, true, true, true, false]), [1., 2., 4., 1., 2.]);
+    }
+
+    #[test]
+    fn every_cover_has_the_right_size() {
+        for (names, size) in [(vec!["red", "black", "odd", "even", "low", "high"], 18), (vec!["dozen1", "dozen3", "col1", "col3"], 12), (vec!["six1", "six6"], 6), (vec!["n0", "n36"], 1), (vec!["n37", "col4", "nope", "six0"], 0)] {
+            for name in names {
+                assert_eq!((0..37).filter(|&p| covers(name, p)).count(), size, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn simulated_results_agree_with_the_edge() {
+        let o = Settings { bankroll: 1e6, ..Settings::default() };
+        let s = get("flat");
+        let pay = payouts(&s.legs, o.wheel);
+        let mut rng = SmallRng::seed_from_u64(7);
+        let (mut net, mut bet) = (0.0, 0.0);
+        for _ in 0..20_000 {
+            let r = session(&s, &o, &pay, &mut rng, |_, _, _, _, _| {});
+            net += r.bankroll - o.bankroll;
+            bet += r.wagered;
+        }
+        assert!((net / bet + 1.0 / 37.0).abs() < 0.003, "{}", net / bet);
+    }
+
+    #[test]
+    fn stakes_respect_limits_and_percentages_total_one() {
+        let o = Settings::default();
+        for b in builtins() {
+            b.strategy.check().unwrap();
+            let st = quick_stats(&b.strategy, &o);
+            assert!((st.ahead + st.behind + st.broke - 1.0).abs() < 1e-9, "{}", b.key);
+            assert!(st.top_bet <= o.table_limit);
+        }
+    }
+
+    #[test]
+    fn stop_rules_end_the_session() {
+        let mut s = get("flat");
+        s.stop_loss_pct = 10.0;
+        s.stop_win_pct = 10.0;
+        let o = Settings { spins: 1000, ..Settings::default() };
+        let mut rng = SmallRng::seed_from_u64(1);
+        let pay = payouts(&s.legs, o.wheel);
+        for _ in 0..200 {
+            let r = session(&s, &o, &pay, &mut rng, |_, _, _, _, _| {});
+            assert!((900.0..=1100.0).contains(&r.bankroll));
+        }
+    }
+
+    #[test]
+    fn bad_input_is_refused() {
+        let mut s = get("bond");
+        s.legs[0].share = 60.0;
+        assert!(s.check().unwrap_err().contains("100%"));
+        s.legs = vec![Leg { cover: "n99".into(), share: 100.0 }];
+        assert!(s.check().is_err());
+        assert!(Settings { spins: 1_000_000, ..Settings::default() }.check().is_err());
+    }
+}

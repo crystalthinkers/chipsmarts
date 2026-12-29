@@ -1,0 +1,259 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { api, COVERS, getBuiltins, message, pct, STANDARD, type Builtin, type Draft, type Progression, type Report, type Saved, type Settings, type Step, type Strategy, type User } from './api'
+import { Results } from './Results'
+import { go, Link } from './router'
+
+const DRAFT = 'pockets-draft'
+
+function Num({ label, value, set, min, max, step = 'any' }: { label: string; value: number; set: (n: number) => void; min: number; max: number; step?: number | 'any' }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => {
+    setText(t => (t !== '' && Number(t) === value ? t : String(value)))
+  }, [value])
+  const bad = text === '' || !(Number(text) >= min && Number(text) <= max)
+  return (
+    <label>{label}
+      <input type="number" inputMode="decimal" min={min} max={max} step={step} value={text} aria-invalid={bad}
+        onChange={e => {
+          setText(e.target.value)
+          const n = Number(e.target.value)
+          if (e.target.value !== '' && n >= min && n <= max) set(n)
+        }}
+        onBlur={() => bad && setText(String(value))} />
+      {bad && <small>Between {min} and {max.toLocaleString('en-US')}</small>}
+    </label>
+  )
+}
+
+function Pick<T extends string>({ label, value, set, options }: { label: string; value: T; set: (v: T) => void; options: [T, string][] }) {
+  return <label>{label}<select value={value} onChange={e => set(e.target.value as T)}>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+}
+
+function StepField({ label, value, set, sign }: { label: string; value: Step; set: (s: Step) => void; sign: number }) {
+  return (
+    <div className="two">
+      <Pick label={label} value={value.op} set={op => set(op === 'percent' ? { op, by: sign > 0 ? 100 : -50 } : op === 'units' ? { op, by: sign } : { op })}
+        options={[['same', 'Keep same bet'], ['reset', 'Reset to opening'], ['percent', 'Change by %'], ['units', 'Change by units']]} />
+      {value.op === 'percent' && <Num label="Change (%)" value={value.by} set={by => set({ op: 'percent', by })} min={-95} max={900} />}
+      {value.op === 'units' && <Num label="Units (opening bets)" value={value.by} set={by => set({ op: 'units', by })} min={-100} max={100} />}
+    </div>
+  )
+}
+
+function Line({ line, set }: { line: number[]; set: (l: number[]) => void }) {
+  const [text, setText] = useState(line.join(', '))
+  const parse = (t: string) => t.split(/[\s,]+/).filter(Boolean).map(Number)
+  const ok = (l: number[]) => l.length > 0 && l.length <= 20 && l.every(n => n >= 0.1 && n <= 100)
+  return (
+    <label>Your line
+      <input value={text} aria-invalid={!ok(parse(text))} onChange={e => { setText(e.target.value); const l = parse(e.target.value); if (ok(l)) set(l) }} />
+      {!ok(parse(text)) && <small>Up to 20 numbers with commas between them, such as 1, 2, 3, 4</small>}
+    </label>
+  )
+}
+
+const Group = ({ title, children }: { title: string; children: ReactNode }) => <fieldset><legend>{title}</legend>{children}</fieldset>
+
+function Rules({ s, set }: { s: Strategy; set: (s: Strategy) => void }) {
+  const p = s.progression
+  const total = Math.round(s.legs.reduce((a, l) => a + l.share, 0) * 10) / 10
+  const leg = (i: number, change: Partial<Strategy['legs'][number]>) => set({ ...s, legs: s.legs.map((l, j) => (i === j ? { ...l, ...change } : l)) })
+  const prog = (progression: Progression) => set({ ...s, progression })
+  return (
+    <>
+      <Group title="Where the money goes">
+        {s.legs.map((l, i) => (
+          <div className="leg" key={i}>
+            <Pick label={i ? 'And on' : 'Bet on'} value={l.cover} set={cover => leg(i, { cover })} options={COVERS} />
+            <Num label="Share (%)" value={l.share} set={share => leg(i, { share })} min={0.1} max={100} />
+            {s.legs.length > 1 && <button type="button" aria-label={'Remove bet ' + (i + 1)} onClick={() => set({ ...s, legs: s.legs.filter((_, j) => j !== i) })}>Remove</button>}
+          </div>
+        ))}
+        {total !== 100 && <p className="error" role="alert">Shares add up to {total}%. They need to total 100%.</p>}
+        <div className="acts">
+          {s.legs.length < 10 && <button type="button" onClick={() => set({ ...s, legs: [...s.legs, { cover: 'n0', share: total < 100 ? Math.round((100 - total) * 10) / 10 : 10 }] })}>Add a bet</button>}
+          {total !== 100 && <button type="button" onClick={() => {
+            const even = Math.floor(1000 / s.legs.length) / 10
+            set({ ...s, legs: s.legs.map((l, i) => ({ ...l, share: i ? even : Math.round((100 - even * (s.legs.length - 1)) * 10) / 10 })) })
+          }}>Split evenly</button>}
+        </div>
+      </Group>
+      <Group title="How the bet changes">
+        <Pick label="Progression" value={p.type} set={type => prog(
+          type === 'rules' ? { type, onLoss: { op: 'same' }, onWin: { op: 'same' }, resetAfterWins: 0, resetAfterLosses: 0 } : type === 'labouchere' ? { type, line: [1, 2, 3, 4] } : { type })}
+          options={[['rules', 'My own rules'], ['fibonacci', 'Fibonacci steps'], ['labouchere', 'Labouchère line']]} />
+        {p.type === 'rules' && <>
+          <StepField label="After a loss" value={p.onLoss} set={onLoss => prog({ ...p, onLoss })} sign={1} />
+          <StepField label="After a win" value={p.onWin} set={onWin => prog({ ...p, onWin })} sign={-1} />
+          <div className="two">
+            <Num label="Reset after wins in a row" value={p.resetAfterWins} set={n => prog({ ...p, resetAfterWins: n })} min={0} max={100} step={1} />
+            <Num label="Reset after losses in a row" value={p.resetAfterLosses} set={n => prog({ ...p, resetAfterLosses: n })} min={0} max={100} step={1} />
+          </div>
+          <p className="note">0 means never. The bet never drops below your opening bet.</p>
+        </>}
+        {p.type === 'labouchere' && <Line line={p.line} set={line => prog({ type: 'labouchere', line })} />}
+      </Group>
+      <Group title="Opening bet and exits">
+        <div className="two">
+          <Pick label="Opening bet" value={s.stake.type} set={type => set({ ...s, stake: type === 'percent' ? { type, pct: 2 } : { type } })} options={[['fixed', 'Fixed amount'], ['percent', '% of bankroll']]} />
+          {s.stake.type === 'percent' && <Num label="Of current bankroll (%)" value={s.stake.pct} set={pct => set({ ...s, stake: { type: 'percent', pct } })} min={0.1} max={100} />}
+        </div>
+        <div className="two">
+          <Num label="Leave when up (%)" value={s.stopWinPct} set={stopWinPct => set({ ...s, stopWinPct })} min={0} max={1000} />
+          <Num label="Leave when down (%)" value={s.stopLossPct} set={stopLossPct => set({ ...s, stopLossPct })} min={0} max={100} />
+        </div>
+        <p className="note">Percentages of your starting bankroll. 0 means never.</p>
+      </Group>
+    </>
+  )
+}
+
+function Table({ o, set, fixed }: { o: Settings; set: (o: Settings) => void; fixed: boolean }) {
+  return (
+    <Group title="Table and bankroll">
+      <Pick label="Wheel" value={o.wheel} set={wheel => set({ ...o, wheel })} options={[['european', 'European, single zero'], ['french', 'French, half back on zero'], ['american', 'American, double zero']]} />
+      <div className="two">
+        <Num label="Bankroll ($)" value={o.bankroll} set={bankroll => set({ ...o, bankroll })} min={10} max={1e6} />
+        {fixed && <Num label="Opening bet ($)" value={o.openingBet} set={openingBet => set({ ...o, openingBet })} min={1} max={1e5} />}
+        <Num label="Table limit ($)" value={o.tableLimit} set={tableLimit => set({ ...o, tableLimit })} min={1} max={1e6} />
+        <Num label="Spins" value={o.spins} set={spins => set({ ...o, spins })} min={10} max={1000} step={1} />
+      </div>
+    </Group>
+  )
+}
+
+export function Lab({ user, id, from }: { user: User | null | undefined; id?: number; from: string | null }) {
+  const [classics, setClassics] = useState<Builtin[]>([])
+  const [draft, setDraft] = useState<Draft>()
+  const [saved, setSaved] = useState<Saved>()
+  const [base, setBase] = useState<Builtin>()
+  const [report, setReport] = useState<{ report: Report; settings: Settings }>()
+  const [error, setError] = useState('')
+  const [fatal, setFatal] = useState('')
+  const [notice, setNotice] = useState('')
+  const [run, setRun] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  // Changes when a different strategy is loaded, so that text fields start afresh.
+  const [form, setForm] = useState(0)
+
+  const start = (b: Builtin) => {
+    setBase(b)
+    setDraft(d => ({ name: d && !classicName(d.name) ? d.name : b.name, notes: d?.notes ?? '', strategy: structuredClone(b.strategy), settings: d?.settings ?? STANDARD }))
+    setForm(f => f + 1)
+  }
+  const classicName = (n: string) => classics.some(c => c.name === n)
+
+  useEffect(() => {
+    let live = true
+    const load = async () => {
+      const list = await getBuiltins()
+      if (!live) return
+      setClassics(list)
+      if (id !== undefined) {
+        const s = await api<Saved>('/strategies/' + id)
+        if (live) { setSaved(s); setDraft(s) }
+        return
+      }
+      let kept: Draft | null = null
+      try {
+        if (from === 'draft') kept = JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null')
+      } catch { /* storage is optional */ }
+      if (kept) setDraft(kept)
+      else start(list.find(b => b.key === from) ?? list[1])
+    }
+    load().catch(e => live && setFatal(message(e)))
+    return () => { live = false }
+  }, [])
+
+  useEffect(() => {
+    if (!draft) return
+    const stop = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const { strategy, settings } = draft
+        const o = strategy.stake.type === 'percent' ? { ...settings, openingBet: Math.min(settings.openingBet, settings.bankroll, settings.tableLimit) } : settings
+        setReport({ report: await api<Report>('/simulate', 'POST', { strategy, settings: o }, stop.signal), settings })
+        setError('')
+      } catch (e) {
+        if (!stop.signal.aborted) setError(message(e))
+      }
+    }, 300)
+    return () => { clearTimeout(timer); stop.abort() }
+  }, [draft?.strategy, draft?.settings, run])
+
+  if (fatal) return <section className="band"><h1>Couldn't open the lab</h1><p className="lead">{fatal}</p></section>
+  if (!draft) return <section className="band"><p className="lead">Loading the lab…</p></section>
+
+  const own = !!saved && saved.author === user?.username
+  const key = (d: Draft) => JSON.stringify([d.name, d.notes, d.strategy, d.settings])
+  const dirty = !saved || key(saved) !== key(draft)
+  const untouched = base && JSON.stringify(base.strategy) === JSON.stringify(draft.strategy)
+  const edit = (d: Partial<Draft>) => { setDraft({ ...draft, ...d }); setNotice('') }
+
+  const act = async (work: () => Promise<void>) => {
+    setBusy(true)
+    setNotice('')
+    try { await work(); setError('') } catch (e) { setError(message(e)) }
+    setBusy(false)
+  }
+  const keepDraft = () => {
+    try { sessionStorage.setItem(DRAFT, JSON.stringify(draft)) } catch { /* storage is optional */ }
+    go('/account?next=' + encodeURIComponent('/lab?from=draft'))
+  }
+  const body = () => ({ name: draft.name, notes: draft.notes, strategy: draft.strategy, settings: draft.settings })
+  const saveNew = () => act(async () => {
+    const s = await api<Saved>('/strategies', 'POST', body())
+    try { sessionStorage.removeItem(DRAFT) } catch { /* storage is optional */ }
+    go('/s/' + s.id)
+  })
+  const saveOver = () => act(async () => {
+    const s = await api<Saved>('/strategies/' + saved!.id, 'PUT', body())
+    setSaved(s); setDraft(s); setNotice('Changes saved.')
+  })
+  const publish = (published: boolean) => act(async () => {
+    setSaved(await api<Saved>(`/strategies/${saved!.id}/published`, 'PUT', { published }))
+    setNotice(published ? 'Published. Anyone with the link can open it, and it appears in Community.' : 'Private again. Only you can open it.')
+  })
+  const remove = () => act(async () => { await api('/strategies/' + saved!.id, 'DELETE'); go('/mine') })
+
+  return (
+    <section className="band deep lab">
+      <h1>{saved ? saved.name : 'Build and test'}</h1>
+      <p className="lead">{saved
+        ? <>By <Link to={'/u/' + saved.author}>{saved.author}</Link>. {own ? (saved.published ? 'Published.' : 'Private.') : 'Change anything you like, then save your own copy.'}</>
+        : 'Change any rule and the percentages update by themselves.'}</p>
+      {saved?.notes && !own && <p className="quote">{saved.notes}</p>}
+      <div className="cols">
+        <form onSubmit={e => { e.preventDefault(); setRun(run + 1) }}>
+          {!saved && <Pick label="Start from" value={untouched ? base!.key : ''} set={k => { const b = classics.find(c => c.key === k); if (b) start(b) }}
+            options={[...(untouched ? [] : [['', 'Custom rules'] as [string, string]]), ...classics.map((c): [string, string] => [c.key, c.name])]} />}
+          <div key={form} className="fields">
+            <Rules s={draft.strategy} set={strategy => edit({ strategy })} />
+            <Table o={draft.settings} set={settings => edit({ settings })} fixed={draft.strategy.stake.type === 'fixed'} />
+          </div>
+          <button>Run again</button>
+          <Group title={own ? 'Save and publish' : 'Save to your profile'}>
+            <label>Name<input value={draft.name} maxLength={60} onChange={e => edit({ name: e.target.value })} /></label>
+            <label>Notes<textarea value={draft.notes} maxLength={600} rows={3} onChange={e => edit({ notes: e.target.value })} /></label>
+            {!user ? <button type="button" className="go" disabled={user === undefined} onClick={keepDraft}>Sign in to save</button> : <div className="acts">
+              {own && <button type="button" className="go" disabled={busy || !dirty} onClick={saveOver}>{dirty ? 'Save changes' : 'Saved'}</button>}
+              <button type="button" className={own ? '' : 'go'} disabled={busy} onClick={saveNew}>{saved ? 'Save as a copy' : 'Save strategy'}</button>
+              {own && <button type="button" disabled={busy || (dirty && !saved.published)} onClick={() => publish(!saved.published)}>{saved.published ? 'Unpublish' : 'Publish'}</button>}
+              {own && !confirming && <button type="button" disabled={busy} onClick={() => setConfirming(true)}>Delete</button>}
+            </div>}
+            {own && dirty && !saved.published && <p className="note">Save your changes before publishing.</p>}
+            {own && saved.published && dirty && <p className="note">Saving also updates the published version.</p>}
+            {confirming && <div className="confirm"><p>Delete this strategy for good?</p><div className="acts"><button type="button" className="go" disabled={busy} onClick={remove}>Delete strategy</button><button type="button" onClick={() => setConfirming(false)}>Keep it</button></div></div>}
+            {notice && <p role="status">{notice}</p>}
+          </Group>
+        </form>
+        {report && <div className="mini" aria-hidden="true"><span><b>{pct(report.report.stats.ahead)}</b> ahead</span><span><b>{pct(report.report.stats.behind)}</b> behind</span><span><b>{pct(report.report.stats.broke)}</b> broke</span></div>}
+        <div className="results">
+          {error && <p className="error" role="alert">{error}</p>}
+          {report ? <Results report={report.report} settings={report.settings} name={draft.name || 'Your strategy'} hideKey={untouched ? base!.key : undefined} /> : !error && <p className="lead">Running 2,000 sessions…</p>}
+        </div>
+      </div>
+    </section>
+  )
+}
