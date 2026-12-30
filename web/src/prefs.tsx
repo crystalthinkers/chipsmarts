@@ -33,7 +33,7 @@ const BETS: [keyof Prefs, string, string][] = [
 ]
 const TOOLS: [keyof Prefs, string, string][] = [
   ['adjust', 'Increase and decrease', 'Minus and plus buttons for the selected bet'],
-  ['resize', 'Change all bets', 'Multiply, divide or flip every bet, and add neighbours'],
+  ['resize', 'Change all bets', 'Multiply, divide or flip every bet at once, and bet on neighbours'],
   ['quick', 'Quick bets', 'Ready-made bets to try'],
   ['chance', 'Chances and payouts', 'What each result would pay, and how likely it is'],
   ['stats', 'Running totals', 'Play money, winnings and house edge'],

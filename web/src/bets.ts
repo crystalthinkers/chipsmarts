@@ -18,10 +18,24 @@ export function flip(placed: Map<string, number>): Chip[] {
   return next
 }
 
-/** The two pockets on each side of a number on the wheel. */
-export function neighbours(pocket: string, wheel: string[]): string[] {
+/** How one tap on a number spreads: that many neighbours a side, or everything between two numbers. */
+export type Spread = 0 | 1 | 2 | 3 | 4 | 5 | 'wheel' | 'count'
+
+/** A number and the pockets beside it on the wheel, in wheel order. */
+export const neighbours = (pocket: string, wheel: string[], each: number): string[] => {
   const at = wheel.indexOf(pocket)
-  return at < 0 ? [] : [-2, -1, 1, 2].map(d => wheel[(at + d + wheel.length) % wheel.length])
+  return Array.from({ length: each * 2 + 1 }, (_, i) => wheel[(at + i - each + wheel.length) % wheel.length])
+}
+
+/** Every pocket from one number to another, both included: the short way round the wheel, or in counting order. */
+export function between(a: string, b: string, wheel: string[], how: 'wheel' | 'count'): string[] {
+  const value = (p: string) => (p === '00' ? -1 : Number(p))
+  const list = how === 'wheel' ? wheel : [...wheel].sort((x, y) => value(x) - value(y))
+  let i = list.indexOf(a), j = list.indexOf(b)
+  if (how === 'count') return list.slice(Math.min(i, j), Math.max(i, j) + 1)
+  const n = list.length
+  if ((j - i + n) % n > n / 2) [i, j] = [j, i]
+  return Array.from({ length: ((j - i + n) % n) + 1 }, (_, k) => list[(i + k) % n])
 }
 
 const KEY = 'chipsmarts-bets'
