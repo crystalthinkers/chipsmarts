@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { setPref, usePrefs } from './prefs'
 import { tray } from './money'
+import { cardSound, chipSound } from './sound'
 import { Line, money, useWallet } from './wallet'
 
 /** Cards are 0 to 51: card % 13 is the rank from two up to ace, and card / 13 is the suit. */
@@ -17,6 +18,7 @@ export const cardName = (c: number) => `${NAMES[c % 13]} of ${SUITS[Math.floor(c
 
 /** A playing card. No card means it lies face down. */
 export function Card({ card, small, glow }: { card?: number; small?: boolean; glow?: boolean }) {
+  useEffect(() => { if (card !== undefined && !small) cardSound() }, [])
   if (card === undefined) return <div className={`card back ${small ? 'small' : ''}`} role="img" aria-label="Face-down card" />
   const suit = Math.floor(card / 13)
   return (
@@ -64,7 +66,7 @@ export const useChips = () => {
 export function Chips({ onPick, off, selected }: { onPick: (n: number) => void; off?: (n: number) => boolean; selected?: number }) {
   return (
     <div className="values flex gap-2" role="group" aria-label="Chips">
-      {useChips().map(v => <button key={v} type="button" className={'chip v' + v} aria-pressed={selected === undefined ? undefined : v === selected} disabled={off?.(v)} aria-label={selected === undefined ? `Bet $${v} more` : `$${v} chip`} onClick={() => onPick(v)}>{v}</button>)}
+      {useChips().map(v => <button key={v} type="button" className={'chip v' + v} aria-pressed={selected === undefined ? undefined : v === selected} disabled={off?.(v)} aria-label={selected === undefined ? `Bet $${v} more` : `$${v} chip`} onClick={() => { chipSound(); onPick(v) }}>{v}</button>)}
     </div>
   )
 }

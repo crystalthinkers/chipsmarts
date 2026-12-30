@@ -1,4 +1,6 @@
 import { useRef, useState, useSyncExternalStore } from 'react'
+import { setPref, usePrefs } from './prefs'
+import { resultSound } from './sound'
 
 export type Game = 'roulette' | 'blackjack' | 'poker' | 'video poker' | 'baccarat' | 'slots'
 const GAMES: Game[] = ['roulette', 'blackjack', 'poker', 'video poker', 'baccarat', 'slots']
@@ -39,6 +41,7 @@ export const newSession = (start: number) => { if (valid(start)) save(open(start
 export const settle = (game: Game, net: number) => settleMany(game, [net])
 /** Records several rounds at once. */
 export function settleMany(game: Game, nets: number[]) {
+  resultSound(cents(nets.reduce((a, n) => a + n, 0)))
   const g = wallet.games[game], run: number[] = []
   let balance = wallet.balance
   for (const n of nets) run.push((balance = Math.max(0, cents(balance + n))))
@@ -90,6 +93,16 @@ export function Line({ points, start }: { points: number[]; start: number }) {
       <path d={'M' + points.map((v, i) => x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join('L')} fill="none" stroke={tone} strokeWidth="3" strokeLinejoin="round" />
       <circle cx={x(points.length - 1)} cy={y(last)} r="6" fill={tone} />
     </svg>
+  )
+}
+
+/** Turns the sound effects on or off. */
+export function SoundButton() {
+  const on = usePrefs().sound
+  return (
+    <button type="button" className="customise mute" aria-label={on ? 'Turn sound off' : 'Turn sound on'} title={on ? 'Turn sound off' : 'Turn sound on'} onClick={() => setPref('sound', !on)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={'M4 9.5v5h3.5L12 18.500v-13L7.500 9.500zM' + (on ? '15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11' : '16 9.500l5 5M21 9.500l-5 5')} /></svg>
+    </button>
   )
 }
 

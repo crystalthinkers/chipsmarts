@@ -3,6 +3,7 @@ import { api, message, pct } from './api'
 import { Card, Chips, Coach, CoachSwitch, Meter, shuffle, useChips, usePace } from './cards'
 import { Head, useLearn } from './Head'
 import { usePrefs } from './prefs'
+import { chipSound } from './sound'
 import { Broke, money, settle, useWallet } from './wallet'
 
 type Side = 'player' | 'banker' | 'tie'
@@ -44,6 +45,7 @@ export function Baccarat() {
   }, [wallet])
 
   const put = (side: Side) => {
+    if (phase !== 'deal') chipSound()
     if (phase === 'done') { setPhase('bet'); setRound(undefined); if (chip <= wallet.balance) setBets({ ...NONE, [side]: chip }); return }
     if (phase === 'bet' && staked + chip <= wallet.balance) setBets({ ...bets, [side]: bets[side] + chip })
   }

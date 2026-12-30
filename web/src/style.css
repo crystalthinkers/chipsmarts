@@ -187,6 +187,11 @@ dialog{margin:auto;width:min(480px,calc(100vw - 32px));max-height:min(760px,calc
 .switch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;font-weight:400;cursor:pointer;padding:7px 0;border-top:1px solid var(--color-rule)}.switch span{color:var(--soft)}.switch b{display:block;font-size:17px;color:var(--color-ink)}
 .switch input{appearance:none;width:52px;height:31px;min-height:0;padding:0;border:0;border-radius:99px;background:#a9afd6;position:relative;transition:background .15s;cursor:pointer}.switch input::after{content:'';position:absolute;left:3px;top:3px;width:25px;height:25px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0006;transition:left .15s}.switch input:checked{background:var(--color-brand)}.switch input:checked::after{left:24px}
 .sheet .chip{opacity:.4;cursor:pointer;box-shadow:0 3px 0 #0003;width:52px;height:52px;border-color:#fff;outline:2px solid #10143a33;outline-offset:-1px;touch-action:auto}.sheet .chip[aria-pressed=true]{opacity:1;transform:none;box-shadow:0 0 0 3px #fff,0 0 0 6px var(--color-brand)}.v50{background:#b3541e}
+/* The tour: one part of the page lit, the rest dimmed */
+dialog.tour{position:fixed;inset:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;border-radius:0;background:none;box-shadow:none;overflow:hidden}dialog.tour::backdrop{background:none}
+.light{position:fixed;border-radius:20px;border:3px solid var(--color-gold);box-shadow:0 0 0 200vmax #0a1040c7;transition:all .25s ease-out}
+.tour-card{position:fixed;width:min(370px,calc(100vw - 32px));background:#fff;border-radius:18px;padding:18px 20px;display:grid;gap:14px;box-shadow:0 18px 40px #0008;line-height:1.45}.tour :focus-visible{outline-color:var(--color-brand)}
+.mute{flex:none;border:0}
 /* Starting money */
 .money{display:flex;align-items:center;gap:10px}.money label{display:block;font-size:16px}.money form{display:flex;align-items:center;gap:7px;font-weight:700}
 .money select{field-sizing:content}.money select,.money input{width:auto;min-height:46px;font-size:19px;font-weight:700;border-radius:999px;padding:8px 16px;border-color:var(--line)}.money input{width:130px}
@@ -265,7 +270,7 @@ nav [aria-current]{box-shadow:inset 0 -3px var(--color-gold)}nav div a:hover{tex
 .tabs{display:none}.mini{display:none}
 @media(max-width:1280px){nav>div{gap:0 17px}nav{gap:0 16px}}
 @media(max-width:1080px){
-nav .links{display:none}body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+nav .links{display:none}nav .mute{margin-left:auto}body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
 .tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset:auto 0 0;z-index:9;background:#fff;color:#4b5180;border-top:1px solid #d7daee;padding-bottom:env(safe-area-inset-bottom,0px)}
 .game{grid-template-columns:minmax(0,1fr)}
 }
@@ -283,6 +288,7 @@ nav .links{display:none}body{padding-bottom:calc(64px + env(safe-area-inset-bott
 .felt .line{left:calc(var(--v)*100%);top:calc(var(--u)*100%);width:24px}.felt .tight{height:19px;width:16px}
 .felt .wide{font-size:14px;line-height:1.15}.felt .wide strong{right:50%;bottom:4px;transform:translateX(50%)}
 .wheel{max-width:220px}
+nav{flex-wrap:nowrap;gap:6px}nav .logo{font-size:22px;gap:8px;overflow:hidden;white-space:nowrap}.wallet{flex:none;padding-inline:13px}.wallet svg{display:none}.mute{width:40px}
 /* Card games: smaller cards, and the buttons under the thumb */
 .game{gap:14px;margin-top:10px}.baize{padding:14px 8px 12px;min-height:0;border-radius:20px;gap:9px}.card:not(.small){width:58px;height:82px;border-radius:7px}.card:not(.small) b{font-size:22px;left:6px}.card:not(.small) svg{width:28px;height:28px;right:5px;bottom:5px}.hand,.board,.stake{min-height:82px}.hand{gap:6px}
 .dock{position:sticky;bottom:calc(63px + env(safe-area-inset-bottom,0px));z-index:7;margin:14px -16px 0;padding:10px 16px 12px;background:#15238f;border-top:1px solid #ffffff40;box-shadow:0 -10px 20px #0a125680;gap:8px;flex-wrap:nowrap}.dock .move{flex:1;min-width:0;padding-inline:4px;font-size:17px;min-height:50px}.dock .spin{flex:1;padding-inline:10px;min-height:50px;font-size:17px}.dock>button{flex:none}

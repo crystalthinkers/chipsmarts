@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, message, pct } from './api'
 import { BetSize, bigSeed, Coach, Launch, Meter, RunCard, tally, usePace } from './cards'
 import { Head, useLearn } from './Head'
+import { reelSound } from './sound'
 import { Broke, getWallet, money, settle, settleMany, useWallet } from './wallet'
 
 type Prize = { name: string; pays: number; chance: number; back: number }
@@ -107,7 +108,7 @@ export function Slots() {
         const step = (n: number) => pace(() => { setRound(n); if (n < last) step(n + 1); else pace(wheel, 1500) }, 850)
         pace(() => step(1), 500)
       }
-      const stop = (n: number) => pace(() => { setStopped(n); if (n < 5) stop(n + 1); else pace(harbour, s.harbour || s.wheel !== null || s.wins.length ? 750 : 60) }, n === 1 ? 650 : 190)
+      const stop = (n: number) => pace(() => { reelSound(); setStopped(n); if (n < 5) stop(n + 1); else pace(harbour, s.harbour || s.wheel !== null || s.wins.length ? 750 : 60) }, n === 1 ? 650 : 190)
       stop(1)
     } catch (e) { setError(message(e)); setBusy(false); setPhase('idle'); setStopped(5) }
   }

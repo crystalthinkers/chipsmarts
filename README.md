@@ -76,6 +76,8 @@ Before opening sign-ups to the public, add rate limiting by IP address at the pr
 - `server/src/api.rs`: simulation, saved strategies, public library
 - `web/src/Practice.tsx`: the practice table and coach
 - `web/src/keys.ts`: keyboard shortcuts, set with `data-key` on a button
+- `web/src/sound.ts`: sound effects, made in the browser
+- `web/src/Tour.tsx`: the tour for new visitors
 - `web/src/Strategies.tsx`: the strategy picker
 - `web/src/table.ts`: every split, street, corner and six line
 - `web/src/money.tsx`: starting amount and the bets that suit it

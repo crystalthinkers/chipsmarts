@@ -14,7 +14,8 @@ import { listenForKeys } from './keys'
 import { Safety } from './Safety'
 import { Slots } from './Slots'
 import { VideoPoker } from './VideoPoker'
-import { WalletButton } from './wallet'
+import { startTour, Tour } from './Tour'
+import { SoundButton, WalletButton } from './wallet'
 
 const Missing = () => <section className="band"><h1>Page not found</h1><p className="mt-3 text-lg text-soft">That link doesn't lead anywhere. Pick a game instead.</p><div className="mt-5 flex flex-wrap gap-2.5">{LINKS.map(([to, name]) => <Link key={to} className="btn" to={to}>{name}</Link>)}</div></section>
 
@@ -78,6 +79,7 @@ export function App() {
           {!STATIC && <Link to="/community">Community</Link>}
           {STATIC ? null : user ? <button className="text" onClick={signOut}>Sign out {user.username}</button> : <Link to="/account">Sign in</Link>}
         </div>
+        <SoundButton />
         <WalletButton />
       </nav>
       <main>{['lab', 's', 'mine'].includes(page) && <header className="band hero slim"><Head title="Roulette" home="/" test /></header>}<Safety key={page}>{view}</Safety></main>
@@ -91,7 +93,9 @@ export function App() {
           <div className="more">{MORE.map(([to, name, about]) => <div key={to} onClick={() => more.current?.close()}><Link to={to} aria-current={here === to ? 'page' : undefined}><b>{name}</b>{about}</Link></div>)}</div>
         </div>
       </dialog>
+      <Tour />
       <footer>
+        <button type="button" className="text" onClick={() => { go('/'); startTour() }}>Show me around</button>
         <p>ChipSmarts is for education and entertainment. No real money is played here. For adults of legal gambling age.</p>
         <p>If gambling has stopped being fun, help is free. British Columbia: Gambling Support BC, 1-888-795-6111. United States: 1-800-GAMBLER.</p>
       </footer>

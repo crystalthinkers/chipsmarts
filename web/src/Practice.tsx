@@ -7,6 +7,7 @@ import { Head } from './Head'
 import { Gist, Outcomes, type Bet } from './Outcomes'
 import { Customise, setPref, usePrefs } from './prefs'
 import { go, Link } from './router'
+import { ballSound, chipSound } from './sound'
 import { Strategies, type Sample } from './Strategies'
 import { canon, inside } from './table'
 import { Broke, getWallet, money, Line, settleMany, StartWith, useWallet } from './wallet'
@@ -258,6 +259,7 @@ export function Practice({ play }: { play: string | null }) {
 
   /** Changes the bets on the table in a way Undo can take back. */
   const edit = (next: Chip[]) => {
+    if (next.length) chipSound()
     setUndo(u => [...u, chips].slice(-50))
     setChips(next)
     if (!lesson) setResult(undefined)
@@ -398,8 +400,10 @@ export function Practice({ play }: { play: string | null }) {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     // On a phone the wheel sits above the table, so bring it into view.
     if (matchMedia('(max-width: 900px)').matches) top.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' })
+    const hush = ballSound(still ? 0 : times > 1 ? 1.7 : 4)
     land.current = () => {
       clearTimeout(timer.current)
+      hush()
       land.current = undefined
       const nets = turns.map(t => t.net), total = nets.reduce((a, n) => a + n, 0), bet = turns.reduce((a, t) => a + t.stake, 0)
       const cost = (edgeOf(chips) / staked) * bet, most = Math.max(...turns.map(t => t.stake))
