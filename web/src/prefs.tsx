@@ -34,7 +34,7 @@ const TOOLS: [keyof Prefs, string, string][] = [
   ['adjust', 'Increase and decrease', 'Minus and plus buttons for the selected bet'],
   ['scale', 'Double and halve', 'Change every bet on the table at once'],
   ['quick', 'Quick bets', 'Ready-made bets to try'],
-  ['chance', 'Chance to win', 'Live odds for the chips you have placed'],
+  ['chance', 'Chances and payouts', 'What each result would pay, and how likely it is'],
   ['stats', 'Running totals', 'Play money, winnings and house edge'],
 ]
 

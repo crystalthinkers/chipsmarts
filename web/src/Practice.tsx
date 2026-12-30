@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { api, coverText, getBuiltins, message, moveText, pct, STANDARD, type Advice, type Builtin, type Draft, type Report, type Saved, type Settings } from './api'
 import { PLAY } from './Lab'
 import { getMoney, plan, tray } from './money'
+import { Outcomes } from './Outcomes'
 import { Picker } from './Picker'
 import { Customise, usePrefs } from './prefs'
 import { go, Link } from './router'
@@ -509,7 +510,7 @@ export function Practice({ play }: { play: string | null }) {
                 : !focus && !result && !spinning ? <><b>Drag chips onto the table or tap a spot, then spin.</b> Drop on a line or corner to cover 2, 3, 4 or 6 numbers.</>
                 : spinning ? <><b>No more bets.</b> The ball is rolling.</>
                 : result ? <>{outcome} Place new chips or repeat your last bet.</>
-                : chips.length > 1 && focus === chips[chips.length - 1].id ? <><b>{money(staked)} on the table</b> covers {covered.size} of {pockets} pockets, so {((covered.size / pockets) * 100).toFixed(1)}% of spins pay you something.</>
+                : chips.length > 1 && focus === chips[chips.length - 1].id ? <><b>{money(staked)} on the table</b> covers {covered.size} of {pockets} pockets, and {wins === covered.size ? 'every one of them' : wins ? `${wins} of them` : 'none of them'} would leave you with a profit.</>
                 : <><b>{seen.name}</b> covers {seen.covers.length} of {pockets} pockets, wins {((seen.covers.length / pockets) * 100).toFixed(1)}% of spins and pays {seen.pays} to 1.</>}
             </p>
           )}
@@ -528,7 +529,7 @@ export function Practice({ play }: { play: string | null }) {
               }}>{name}</button>)}
             </>}
             {prefs.scale && <><button disabled={spinning || !chips.length || staked > balance} onClick={() => scale(2)}>Double all</button><button disabled={spinning || !chips.length || chips.every(c => c.amount < 2)} onClick={() => scale(0.5)}>Halve all</button></>}
-            {prefs.chance && bet.length > 0 && !review && <span className="chance" aria-live="polite"><i style={{ '--p': (wins / pockets) * 100 + '%' } as CSSProperties} /><b>{((wins / pockets) * 100).toFixed(1)}%</b> chance to win</span>}
+            {prefs.chance && bet.length > 0 && !review && <span className="chance" aria-live="polite"><i style={{ '--p': (wins / pockets) * 100 + '%' } as CSSProperties} /><b>{((wins / pockets) * 100).toFixed(1)}%</b> chance to profit</span>}
           </div>
           <div className="controls items-center max-sm:grid sm:mt-0.5 sm:flex sm:flex-wrap sm:gap-2.5">
             <div className="values mr-1.5 flex gap-2" role="group" aria-label="Chip value">
@@ -544,6 +545,10 @@ export function Practice({ play }: { play: string | null }) {
               : <><button disabled={spinning || !chips.length} onClick={() => setChips(chips.slice(0, -1))}>Undo</button><button disabled={spinning || !chips.length} onClick={() => setChips([])}>Clear</button></>}
           </div>
           {drag && <div ref={ghost} className={`flying ${drag.from ? '' : 'chip v' + drag.amount} ${drag.from && !drag.over ? 'leaving' : ''}`} aria-hidden="true">{drag.amount}</div>}
+          {prefs.chance && bet.length > 0 && !review && !broke && <Outcomes pockets={order(american)} bets={[...sums(bet)].flatMap(([id, amount]) => {
+            const s = byId.get(id)
+            return s ? [{ name: /^n\d+$/.test(id) ? s.label : s.name, covers: s.covers, pays: s.pays, amount }] : []
+          })} />}
           {prefs.stats && <dl>
             <div><dt>In your wallet</dt><dd>{money(balance)}</dd></div>
             <div><dt>On the table</dt><dd>{money(staked)}</dd></div>
