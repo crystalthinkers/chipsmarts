@@ -6,6 +6,7 @@ import { go, Link } from './router'
 import { readShare, shareUrl } from './share'
 
 const DRAFT = 'chipsmarts-draft'
+export const PLAY = 'chipsmarts-play'
 
 function Num({ label, value, set, min, max, step = 'any' }: { label: string; value: number; set: (n: number) => void; min: number; max: number; step?: number | 'any' }) {
   const [text, setText] = useState(String(value))
@@ -33,7 +34,7 @@ function Pick<T extends string>({ label, value, set, options }: { label: string;
 
 function StepField({ label, value, set, sign }: { label: string; value: Step; set: (s: Step) => void; sign: number }) {
   return (
-    <div className="two">
+    <div className="grid grid-cols-2 items-end gap-3">
       <Pick label={label} value={value.op} set={op => set(op === 'percent' ? { op, by: sign > 0 ? 100 : -50 } : op === 'units' ? { op, by: sign } : { op })}
         options={[['same', 'Keep same bet'], ['reset', 'Reset to opening'], ['percent', 'Change by %'], ['units', 'Change by units']]} />
       {value.op === 'percent' && <Num label="Change (%)" value={value.by} set={by => set({ op: 'percent', by })} min={-95} max={900} />}
@@ -67,21 +68,21 @@ function Rules({ s, american, open, set, limit, setLimit }: { s: Strategy; ameri
     <>
       <Group title="Your bet" now={coverText(s)} open={open}>
         {s.legs.map((l, i) => (
-          <div className="leg" key={i}>
+          <div className="grid grid-cols-[minmax(0,1fr)_84px_auto] items-end gap-2.5" key={i}>
             <Pick label={i ? 'And on' : 'Bet on'} value={l.cover} set={cover => leg(i, { cover })} options={COVERS.filter(([c]) => american || c === l.cover || !AMERICAN_ONLY.has(c))} />
             <Num label="Share (%)" value={l.share} set={share => leg(i, { share })} min={0.1} max={100} />
             {s.legs.length > 1 && <button type="button" aria-label={'Remove bet ' + (i + 1)} onClick={() => set({ ...s, legs: s.legs.filter((_, j) => j !== i) })}>Remove</button>}
           </div>
         ))}
-        {total !== 100 && <p className="error" role="alert">Shares add up to {total}%. They need to total 100%.</p>}
-        <div className="acts">
+        {total !== 100 && <p className="rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">Shares add up to {total}%. They need to total 100%.</p>}
+        <div className="flex flex-wrap gap-2.5">
           {s.legs.length < 10 && <button type="button" onClick={() => set({ ...s, legs: [...s.legs, { cover: 'n0', share: total < 100 ? Math.round((100 - total) * 10) / 10 : 10 }] })}>Add a bet</button>}
           {total !== 100 && <button type="button" onClick={() => {
             const even = Math.floor(1000 / s.legs.length) / 10
             set({ ...s, legs: s.legs.map((l, i) => ({ ...l, share: i ? even : Math.round((100 - even * (s.legs.length - 1)) * 10) / 10 })) })
           }}>Split evenly</button>}
         </div>
-        <div className="two">
+        <div className="grid grid-cols-2 items-end gap-3">
           <Pick label="Opening bet is" value={s.stake.type} set={type => set({ ...s, stake: type === 'percent' ? { type, pct: 2 } : { type } })} options={[['fixed', 'Fixed amount'], ['percent', '% of bankroll']]} />
         </div>
       </Group>
@@ -92,20 +93,20 @@ function Rules({ s, american, open, set, limit, setLimit }: { s: Strategy; ameri
         {p.type === 'rules' && <>
           <StepField label="After a loss" value={p.onLoss} set={onLoss => prog({ ...p, onLoss })} sign={1} />
           <StepField label="After a win" value={p.onWin} set={onWin => prog({ ...p, onWin })} sign={-1} />
-          <div className="two">
+          <div className="grid grid-cols-2 items-end gap-3">
             <Num label="Reset after wins" value={p.resetAfterWins} set={n => prog({ ...p, resetAfterWins: n })} min={0} max={100} step={1} />
             <Num label="Reset after losses" value={p.resetAfterLosses} set={n => prog({ ...p, resetAfterLosses: n })} min={0} max={100} step={1} />
           </div>
-          <p className="note">Resets count wins or losses in a row. 0 means never. The bet never drops below your opening bet.</p>
+          <p className="text-[15px] text-soft">Resets count wins or losses in a row. 0 means never. The bet never drops below your opening bet.</p>
         </>}
         {p.type === 'labouchere' && <Line line={p.line} set={line => prog({ type: 'labouchere', line })} />}
       </Group>
       <Group title="When to stop" now={[s.stopWinPct && `up ${s.stopWinPct}%`, s.stopLossPct && `down ${s.stopLossPct}%`].filter(Boolean).join(' or ') || 'Play every spin'}>
-        <div className="two">
+        <div className="grid grid-cols-2 items-end gap-3">
           <Num label="Leave when up (%)" value={s.stopWinPct} set={stopWinPct => set({ ...s, stopWinPct })} min={0} max={1000} />
           <Num label="Leave when down (%)" value={s.stopLossPct} set={stopLossPct => set({ ...s, stopLossPct })} min={0} max={100} />
         </div>
-        <p className="note">Percentages of your starting bankroll. 0 means never.</p>
+        <p className="text-[15px] text-soft">Percentages of your starting bankroll. 0 means never.</p>
         <Num label="Table limit ($)" value={limit} set={setLimit} min={1} max={1e6} />
       </Group>
     </>
@@ -191,7 +192,7 @@ export function Lab({ user, id, from, share }: { user: User | null | undefined; 
       }
       let kept: Draft | null = null
       try {
-        if (from === 'draft') kept = JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null')
+        if (from === 'draft' || from === 'play') kept = JSON.parse(sessionStorage.getItem(from === 'play' ? PLAY : DRAFT) ?? 'null')
       } catch { /* storage is optional */ }
       if (kept) setDraft(kept)
       else start(list.find(b => b.key === (from === 'build' ? 'flat' : from)) ?? list[1])
@@ -216,8 +217,8 @@ export function Lab({ user, id, from, share }: { user: User | null | undefined; 
     return () => { clearTimeout(timer); stop.abort() }
   }, [draft?.strategy, draft?.settings, run])
 
-  if (fatal) return <section className="band white"><h1>Couldn't open the lab</h1><p className="lead">{fatal}</p></section>
-  if (!draft) return <section className="band white"><p className="lead">Loading the lab…</p></section>
+  if (fatal) return <section className="band white"><h1>Couldn't open the lab</h1><p className="mt-3 text-lg text-soft">{fatal}</p></section>
+  if (!draft) return <section className="band white"><p className="mt-3 text-lg text-soft">Loading the lab…</p></section>
 
   const own = !!saved && saved.author === user?.username
   const key = (d: Draft) => JSON.stringify([d.name, d.notes, d.strategy, d.settings])
@@ -258,21 +259,32 @@ export function Lab({ user, id, from, share }: { user: User | null | undefined; 
       setLink(url)
     }
   }
+  const play = () => {
+    if (saved && !dirty) return go('/?play=s' + saved.id)
+    if (untouched && draft.settings === STANDARD) return go('/?play=' + base!.key)
+    try {
+      sessionStorage.setItem(PLAY, JSON.stringify(body()))
+      go('/?play=draft')
+    } catch {
+      setError("This browser isn't letting the site remember your strategy. Save it first, then play it from Saved.")
+    }
+  }
   const remove = () => act(async () => { await api('/strategies/' + saved!.id, 'DELETE'); go('/mine') })
 
   return (
     <section className="band white lab">
       <h1>{saved ? saved.name : (share && draft.name) || 'Test a strategy'}</h1>
-      <p className="lead">{share ? 'Someone shared this strategy with you. Change anything you like, then save your own copy.' : saved && STATIC ? 'Saved in this browser.' : saved
+      <p className="mt-3 text-lg text-soft">{share ? 'Someone shared this strategy with you. Change anything you like, then save your own copy.' : saved && STATIC ? 'Saved in this browser.' : saved
         ? <>By <Link to={'/u/' + saved.author}>{saved.author}</Link>. {own ? (saved.published ? 'Published.' : 'Private.') : 'Change anything you like, then save your own copy.'}</>
         : 'Pick a system, move a slider and watch what happens over 2,000 sessions.'}</p>
-      {(saved ? !own && saved.notes : share && draft.notes) && <p className="quote">{draft.notes}</p>}
+      {(saved ? !own && saved.notes : share && draft.notes) && <p className="mt-3.5 whitespace-pre-wrap">{draft.notes}</p>}
       {!saved && !share && <Picker list={classics} value={base?.key} pick={start} extra={untouched ? undefined : 'Your rules'} />}
-      <div className="cols">
+      <div className="mt-5 grid items-start gap-8 min-[901px]:grid-cols-[380px_minmax(0,1fr)] xl:gap-14">
         <form onSubmit={e => { e.preventDefault(); setRun(run + 1) }}>
-          {untouched && <div className="how"><p>{base!.how}</p></div>}
+          {untouched && <div className="text-[17px]"><p>{base!.how}</p></div>}
           <Night d={draft} set={edit} />
-          <h2 className="small">Change the rules</h2>
+          <button type="button" className="go" disabled={!!error} onClick={play}>Play it with a coach</button>
+          <h2 className="mt-2.5 text-xl">Change the rules</h2>
           <div key={form} className="fields">
             <Rules open={from === 'build'} s={draft.strategy} american={draft.settings.wheel === 'american'} set={strategy => edit({ strategy })}
               limit={draft.settings.tableLimit} setLimit={tableLimit => edit({ settings: { ...draft.settings, tableLimit } })} />
@@ -281,25 +293,25 @@ export function Lab({ user, id, from, share }: { user: User | null | undefined; 
           <Group open={!!saved || !!share || !untouched} title={STATIC ? 'Save and share' : own ? 'Save and publish' : 'Save to your profile'}>
             <label>Name<input value={draft.name} maxLength={60} onChange={e => edit({ name: e.target.value })} /></label>
             <label>Notes<textarea value={draft.notes} maxLength={600} rows={3} onChange={e => edit({ notes: e.target.value })} /></label>
-            {!user ? <button type="button" className="go" disabled={user === undefined} onClick={keepDraft}>Sign in to save</button> : <div className="acts">
+            {!user ? <button type="button" className="go" disabled={user === undefined} onClick={keepDraft}>Sign in to save</button> : <div className="flex flex-wrap gap-2.5">
               {own && <button type="button" className="go" disabled={busy || !dirty} onClick={saveOver}>{dirty ? 'Save changes' : 'Saved'}</button>}
               <button type="button" className={own ? '' : 'go'} disabled={busy} onClick={saveNew}>{saved ? 'Save as a copy' : 'Save strategy'}</button>
               {STATIC && <button type="button" onClick={copyLink}>Copy share link</button>}
               {own && !STATIC && <button type="button" disabled={busy || (dirty && !saved.published)} onClick={() => publish(!saved.published)}>{saved.published ? 'Unpublish' : 'Publish'}</button>}
               {own && !confirming && <button type="button" disabled={busy} onClick={() => setConfirming(true)}>Delete</button>}
             </div>}
-            {STATIC && <p className="note">Strategies are saved in this browser only. A share link lets anyone open a copy of this one.</p>}
+            {STATIC && <p className="text-[15px] text-soft">Strategies are saved in this browser only. A share link lets anyone open a copy of this one.</p>}
             {link && <label>Share link<input readOnly value={link} onFocus={e => e.target.select()} /></label>}
-            {own && !STATIC && dirty && !saved.published && <p className="note">Save your changes before publishing.</p>}
-            {own && saved.published && dirty && <p className="note">Saving also updates the published version.</p>}
-            {confirming && <div className="confirm"><p>Delete this strategy for good?</p><div className="acts"><button type="button" className="go" disabled={busy} onClick={remove}>Delete strategy</button><button type="button" onClick={() => setConfirming(false)}>Keep it</button></div></div>}
+            {own && !STATIC && dirty && !saved.published && <p className="text-[15px] text-soft">Save your changes before publishing.</p>}
+            {own && saved.published && dirty && <p className="text-[15px] text-soft">Saving also updates the published version.</p>}
+            {confirming && <div className="grid gap-2"><p>Delete this strategy for good?</p><div className="flex flex-wrap gap-2.5"><button type="button" className="go" disabled={busy} onClick={remove}>Delete strategy</button><button type="button" onClick={() => setConfirming(false)}>Keep it</button></div></div>}
             {notice && <p role="status">{notice}</p>}
           </Group>
         </form>
         {report && <div className="mini" aria-hidden="true"><span><b>{pct(report.report.stats.ahead)}</b> ahead</span><span><b>{pct(report.report.stats.behind)}</b> behind</span><span><b>{pct(report.report.stats.broke)}</b> broke</span></div>}
-        <div className="results">
-          {error && <p className="error" role="alert">{error}</p>}
-          {report ? <Results report={report.report} settings={report.settings} name={draft.name || 'Your strategy'} hideKey={untouched ? base!.key : undefined} /> : !error && <p className="lead">Playing 2,000 sessions…</p>}
+        <div className="results grid content-start gap-4.5">
+          {error && <p className="rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
+          {report ? <Results report={report.report} settings={report.settings} name={draft.name || 'Your strategy'} hideKey={untouched ? base!.key : undefined} /> : !error && <p className="mt-3 text-lg text-soft">Playing 2,000 sessions…</p>}
         </div>
       </div>
     </section>

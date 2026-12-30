@@ -18,13 +18,13 @@ export function Quiz() {
   if (!q) return (
     <div className="quiz">
       <p className="score"><b>{score} of {QUESTIONS.length}</b></p>
-      <p className="lead">{score === QUESTIONS.length ? 'Perfect. You know the odds better than most people at the table.' : 'Every question is answered somewhere on this page. Have another look and beat your score.'}</p>
+      <p className="mt-3 text-lg text-soft">{score === QUESTIONS.length ? 'Perfect. You know the odds better than most people at the table.' : 'Every question is answered somewhere on this page. Have another look and beat your score.'}</p>
       <button className="go" onClick={() => { setAt(0); setScore(0); setPicked(undefined) }}>Play again</button>
     </div>
   )
   return (
     <div className="quiz">
-      <div className="steps" role="img" aria-label={`Question ${at + 1} of ${QUESTIONS.length}`}>{QUESTIONS.map((_, i) => <i key={i} className={i < at ? 'done' : i === at ? 'now' : ''} />)}</div>
+      <div className="steps flex gap-2" role="img" aria-label={`Question ${at + 1} of ${QUESTIONS.length}`}>{QUESTIONS.map((_, i) => <i key={i} className={i < at ? 'done' : i === at ? 'now' : ''} />)}</div>
       <h3>{q.ask}</h3>
       <div className="options">
         {q.options.map((o, i) => (

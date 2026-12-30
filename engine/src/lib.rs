@@ -1,5 +1,8 @@
 //! Roulette rules, strategy definitions and the Monte Carlo simulator.
 
+mod coach;
+pub use coach::{coach, Advice};
+
 use rand::{rngs::SmallRng, Rng, SeedableRng};
 use serde::{Deserialize, Serialize};
 
@@ -183,24 +186,26 @@ fn covers(name: &str, p: usize) -> bool {
     }
 }
 
+/// What a $1 bet returns, stake included, when the ball lands in a pocket.
+fn leg_return(cover: &str, p: usize, wheel: Wheel) -> f64 {
+    let size = (0..=DOUBLE_ZERO).filter(|&q| covers(cover, q)).count();
+    if covers(cover, p) {
+        // The five-number bet pays 6 to 1, less than its size implies.
+        if size == 5 { 7.0 } else { 36.0 / size as f64 }
+    } else if p == 0 && size == 18 && wheel == Wheel::French {
+        0.5
+    } else {
+        0.0
+    }
+}
+
 /// Net profit per dollar staked, for each pocket.
 fn payouts(legs: &[Leg], wheel: Wheel) -> Vec<f64> {
     (0..wheel.pockets())
         .map(|p| {
             let back: f64 = legs
                 .iter()
-                .map(|l| {
-                    let size = (0..=DOUBLE_ZERO).filter(|&q| covers(&l.cover, q)).count();
-                    let returned = if covers(&l.cover, p) {
-                        // The five-number bet pays 6 to 1, less than its size implies.
-                        if size == 5 { 7.0 } else { 36.0 / size as f64 }
-                    } else if p == 0 && size == 18 && wheel == Wheel::French {
-                        0.5
-                    } else {
-                        0.0
-                    };
-                    l.share / 100.0 * returned
-                })
+                .map(|l| l.share / 100.0 * leg_return(&l.cover, p, wheel))
                 .sum();
             // Keep exact break-even spins at zero despite rounding.
             let net = back - 1.0;

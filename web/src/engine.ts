@@ -4,6 +4,7 @@ type Request =
   | { job: 'builtins' }
   | { job: 'check'; strategy: Strategy; settings: Settings }
   | { job: 'simulate'; strategy: Strategy; settings: Settings; seed: number }
+  | { job: 'coach'; strategy: Strategy; settings: Settings; pockets: number[] }
   | { job: 'stats'; strategy: Strategy; seed: number }
 
 const waiting = new Map<number, { done: (v: unknown) => void; fail: (e: Error) => void }>()

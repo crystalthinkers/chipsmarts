@@ -16,7 +16,7 @@ const BETS: [string, number, number][] = [
   ['One number', 1, 35],
 ]
 
-export function Home() {
+export function Home({ play }: { play: string | null }) {
   const [list, setList] = useState<(Builtin & { stats: Stats })[]>()
   const [error, setError] = useState('')
   const [key, setKey] = useState('martingale')
@@ -33,48 +33,47 @@ export function Home() {
   return (
     <>
       <header className="band hero">
-        <h1>Learn roulette before you risk a dollar</h1>
-        <p className="lead">A free practice table that shows you the odds behind every bet.</p>
-        <Practice />
+        <h1 className="text-[clamp(28px,4vw,46px)]">Learn roulette before you risk a dollar</h1>
+        <Practice play={play} />
       </header>
 
       <section className="band white">
         <h2>Do the famous systems work?</h2>
-        <p className="lead">We played each one for 2,000 sessions of 200 spins, with $1,000 and a $10 opening bet. Each chip below is one session in a hundred.</p>
-        {error && <p className="error" role="alert">{error}</p>}
+        <p className="mt-3 text-lg text-soft">We played each one for 2,000 sessions of 200 spins, with $1,000 and a $10 opening bet. Each chip below is one session in a hundred.</p>
+        {error && <p className="rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
         {list && shown ? <>
           <Picker list={list} value={shown.key} pick={b => setKey(b.key)} />
-          <div className="system">
+          <div className="system mt-5 grid items-center gap-x-16 gap-y-6 rounded-3xl bg-mist p-5 sm:p-10 md:grid-cols-2">
             <div>
               <h3>{shown.name}</h3>
               <p>{shown.how}</p>
-              <p className="soft">{shown.verdict}</p>
-              <Link className="btn go" to={'/lab?from=' + shown.key}>Change it and test it</Link>
+              <p className="text-soft">{shown.verdict}</p>
+              <div className="flex flex-wrap gap-2.5"><Link className="btn go" to={'/?play=' + shown.key}>Play it with a coach</Link><Link className="btn" to={'/lab?from=' + shown.key}>Change it and test it</Link></div>
             </div>
             <Outcome stats={shown.stats} />
           </div>
-        </> : !error && <p className="lead">Playing the sessions…</p>}
+        </> : !error && <p className="mt-3 text-lg text-soft">Playing the sessions…</p>}
       </section>
 
       <section className="band white">
         <h2>Bigger payouts, same cost</h2>
-        <p className="lead">Long shots pay more because they win less. On a European wheel every one of these bets costs you the same on average: $2.70 for each $100 you put down.</p>
+        <p className="mt-3 text-lg text-soft">Long shots pay more because they win less. On a European wheel every one of these bets costs you the same on average: $2.70 for each $100 you put down.</p>
         <div className="bets">
           {BETS.map(([name, n, pays]) => (
             <div key={n}><span>{name}</span><div className="bar"><i style={{ width: (n / 18) * 100 + '%' }} /></div><b>{(n / 0.37).toFixed(1)}%</b><span>pays {pays} to 1</span></div>
           ))}
         </div>
         <h3>The wheel you choose changes the price</h3>
-        <div className="edges">
-          <div><b>$1.35</b>per $100 on a French table, for even-money bets, because zero returns half your stake</div>
-          <div><b>$2.70</b>per $100 on a European wheel with a single 0</div>
-          <div><b>$5.26</b>per $100 on an American wheel with 0 and 00</div>
+        <div className="mt-5 grid gap-7 leading-snug sm:grid-cols-3">
+          <div><b className="mb-1 block font-display text-[clamp(38px,5.4vw,64px)] leading-none font-extrabold tracking-tight">$1.35</b>per $100 on a French table, for even-money bets, because zero returns half your stake</div>
+          <div><b className="mb-1 block font-display text-[clamp(38px,5.4vw,64px)] leading-none font-extrabold tracking-tight">$2.70</b>per $100 on a European wheel with a single 0</div>
+          <div><b className="mb-1 block font-display text-[clamp(38px,5.4vw,64px)] leading-none font-extrabold tracking-tight">$5.26</b>per $100 on an American wheel with 0 and 00</div>
         </div>
       </section>
 
       <section className="band yellow">
         <h2>Why doubling after a loss runs out</h2>
-        <p className="lead">Start at $10 and an eighth straight loss takes your total to $2,550, all in pursuit of a $10 profit. In 200 spins on a European wheel, the chance of a losing run that long is about 37%.</p>
+        <p className="mt-3 text-lg text-soft">Start at $10 and an eighth straight loss takes your total to $2,550, all in pursuit of a $10 profit. In 200 spins on a European wheel, the chance of a losing run that long is about 37%.</p>
         <div className="streak">
           {Array.from({ length: 8 }, (_, i) => (
             <div key={i}><span>Spin {i + 1}</span><s style={{ width: 2 ** i / 1.28 + '%' }} /><b>{usd(10 * 2 ** i)}</b></div>
@@ -89,7 +88,7 @@ export function Home() {
 
       <section className="band own">
         <h2>Have a system of your own?</h2>
-        <p className="lead">Set the rules, from what you bet on to when you walk away, and see what would happen over 2,000 sessions.</p>
+        <p className="mt-3 text-lg text-soft">Set the rules, from what you bet on to when you walk away, and see what would happen over 2,000 sessions.</p>
         <Link className="btn go" to="/lab?from=build">Test your strategy</Link>
       </section>
     </>

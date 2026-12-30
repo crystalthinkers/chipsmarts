@@ -20,6 +20,7 @@ export type SampleSpin = { pocket: string; stake: number; net: number; bankroll:
 export type Report = { stats: Stats; paths: [number, number][][]; sample: SampleSpin[]; compare: { key: string; name: string; stats: Stats }[] }
 export type Draft = { name: string; notes: string; strategy: Strategy; settings: Settings }
 export type Saved = Draft & { id: number; author: string; stats: Stats; published: boolean; updated: number }
+export type Advice = { spin: number; bets: { cover: string; amount: number }[]; why: string; bankroll: number; done: string | null }
 export type User = { username: string }
 
 export const STANDARD: Settings = { wheel: 'european', bankroll: 1000, openingBet: 10, tableLimit: 500, spins: 200 }
@@ -83,7 +84,7 @@ export const coverText = (s: Strategy) => {
   return t + (s.stake.type === 'percent' ? `, ${s.stake.pct}% of bankroll` : '')
 }
 export const moveText = ({ progression: p }: Strategy) =>
-  p.type === 'fibonacci' ? 'Fibonacci steps' : p.type === 'labouchere' ? `Labouchère line ${p.line.join(', ')}` : `Lose: ${step(p.onLoss)}. Win: ${step(p.onWin)}`
+  p.type === 'rules' && p.onLoss.op === 'same' && p.onWin.op === 'same' ? 'Keep the same bet, win or lose' : p.type === 'fibonacci' ? 'Fibonacci steps' : p.type === 'labouchere' ? `Labouchère line ${p.line.join(', ')}` : `Lose: ${step(p.onLoss)}. Win: ${step(p.onWin)}`
 
 /** A strategy in one or two plain sentences. */
 export const describe = (s: Strategy) => `${coverText(s)}. ${moveText(s)}.`

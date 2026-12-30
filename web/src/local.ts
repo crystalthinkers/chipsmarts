@@ -35,6 +35,11 @@ export async function local(path: string, method: string, body: unknown, signal?
     signal?.throwIfAborted()
     return result
   }
+  if (path === '/coach') {
+    const advice = await ask({ job: 'coach', ...(body as Pick<Draft, 'strategy' | 'settings'> & { pockets: number[] }) })
+    signal?.throwIfAborted()
+    return advice
+  }
   if (path === '/strategies' && method === 'GET') return read()
   if (method === 'GET') return find()
   if (method === 'DELETE') return write(read().filter(s => s.id !== id))

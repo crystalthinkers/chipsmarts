@@ -7,9 +7,9 @@ export function Outcome({ stats }: { stats: Stats }) {
   // One chip for each session in a hundred.
   const up = Math.round(stats.ahead * 100), down = Math.min(100 - up, Math.round(stats.broke * 100))
   return (
-    <div className="outcome">
+    <div className="grid content-start gap-3">
       <div className="hundred" aria-hidden="true">{Array.from({ length: 100 }, (_, i) => <i key={i} className={i < up ? 'ahead' : i < 100 - down ? 'behind' : 'broke'} />)}</div>
-      <div className="shares">{parts.map(([k, v, text]) => <div key={k}><b className={k}>{pct(v)}</b>{text}</div>)}</div>
+      <div className="shares grid grid-cols-3 gap-3 text-[15px] leading-tight text-soft">{parts.map(([k, v, text]) => <div key={k}><b className={k}>{pct(v)}</b>{text}</div>)}</div>
     </div>
   )
 }
@@ -53,12 +53,12 @@ export function Results({ report, settings, name, hideKey }: { report: Report; s
   const rows = [{ key: 'you', name, stats: s }, ...report.compare.filter(c => c.key !== hideKey)].sort((a, b) => b.stats.ahead - a.stats.ahead)
   return (
     <>
-      <h2 className="verdict">{Math.round(s.ahead * 100)} of 100 sessions finish ahead, yet the average session costs {usd(s.averageCost)}</h2>
+      <h2 className="verdict text-[clamp(22px,2.6vw,30px)] leading-tight">{Math.round(s.ahead * 100)} of 100 sessions finish ahead, yet the average session costs {usd(s.averageCost)}</h2>
       <Outcome stats={s} />
-      <div className="figs">{figures.map(([a, b]) => <div key={b}><b>{a}</b>{b}</div>)}</div>
+      <div className="grid grid-cols-2 gap-4 border-t border-rule pt-4 text-[15px] leading-tight text-soft sm:grid-cols-3">{figures.map(([a, b]) => <div key={b}><b className="block text-[21px] text-ink">{a}</b>{b}</div>)}</div>
       <h3>Forty nights at the table</h3>
       <Paths paths={report.paths} settings={settings} />
-      <p className="note">40 of the 2,000 sessions. Blue lines finish ahead, red lines finish level or behind.</p>
+      <p className="text-[15px] text-soft">40 of the 2,000 sessions. Blue lines finish ahead, red lines finish level or behind.</p>
 
       <h3>One session, spin by spin</h3>
       <div className="chips">
@@ -78,7 +78,7 @@ export function Results({ report, settings, name, hideKey }: { report: Report; s
           </div>
         ))}
       </div>
-      <p className="note">Average cost is the house edge multiplied by the average amount bet. Percentages come from random simulation and move by a point or two between runs.</p>
+      <p className="text-[15px] text-soft">Average cost is the house edge multiplied by the average amount bet. Percentages come from random simulation and move by a point or two between runs.</p>
     </>
   )
 }

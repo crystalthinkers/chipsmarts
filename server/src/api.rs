@@ -26,6 +26,7 @@ pub fn routes() -> Router<App> {
         .route("/logout", post(auth::logout))
         .route("/builtins", get(|| async { Json(engine::builtins()) }))
         .route("/simulate", post(simulate))
+        .route("/coach", post(coach))
         .route("/strategies", get(mine).post(create))
         .route("/strategies/{id}", get(one).put(update).delete(remove))
         .route("/strategies/{id}/published", put(publish))
@@ -42,6 +43,17 @@ struct SimRequest {
 async fn simulate(State(app): State<App>, Json(q): Json<SimRequest>) -> Result<Json<engine::Report>, Fail> {
     engine::check(&q.strategy, &q.settings).map_err(Fail::bad)?;
     app.heavy(move || engine::simulate(&q.strategy, &q.settings, rand::random())).await.map(Json)
+}
+
+#[derive(Deserialize)]
+struct CoachRequest {
+    strategy: Strategy,
+    settings: Settings,
+    pockets: Vec<usize>,
+}
+
+async fn coach(Json(q): Json<CoachRequest>) -> Result<Json<engine::Advice>, Fail> {
+    engine::coach(&q.strategy, &q.settings, &q.pockets).map(Json).map_err(Fail::bad)
 }
 
 #[derive(Deserialize)]

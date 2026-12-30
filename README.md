@@ -76,6 +76,7 @@ Before opening sign-ups to the public, add rate limiting by IP address at the pr
 | `POST /api/signup`, `/api/login`, `/api/logout`; `GET /api/me` | Accounts |
 | `GET /api/builtins` | The eight classic systems |
 | `POST /api/simulate` | Run a strategy: `{ strategy, settings }` |
+| `POST /api/coach` | The next bet and why: `{ strategy, settings, pockets }` |
 | `GET, POST /api/strategies` | List or save your own |
 | `GET, PUT, DELETE /api/strategies/{id}` | Open, change or delete one |
 | `PUT /api/strategies/{id}/published` | Publish or unpublish: `{ published }` |

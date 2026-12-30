@@ -7,7 +7,7 @@ import { Logo } from './Logo'
 import { Community, Mine } from './Library'
 import { Link, go, useUrl } from './router'
 
-const Missing = () => <section className="band"><h1>Page not found</h1><p className="lead"><Link to="/">Go to the home page</Link></p></section>
+const Missing = () => <section className="band"><h1>Page not found</h1><p className="mt-3 text-lg text-soft"><Link to="/">Go to the home page</Link></p></section>
 
 const TABS: [string, string, string][] = [
   ['/', 'Practice', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v5M12 16v5M3 12h5M16 12h5M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'],
@@ -31,7 +31,7 @@ export function App() {
 
   const here = page === '' ? '/' : page === 's' || page === 'mine' ? '/mine' : '/' + page
   let view
-  if (page === '') view = <Home />
+  if (page === '') view = <Home play={url.searchParams.get('play')} />
   else if (page === 'lab' || page === 's') view = <Lab key={url.pathname + url.search} user={user} id={page === 's' ? Number(arg) : undefined} from={url.searchParams.get('from')} share={url.searchParams.get('share')} />
   else if (page === 'mine') view = <Mine user={user} />
   else if (STATIC) view = <Missing />
