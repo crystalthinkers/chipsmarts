@@ -4,6 +4,8 @@ type Request =
   | { job: 'builtins' }
   | { job: 'check'; strategy: Strategy; settings: Settings }
   | { job: 'simulate'; strategy: Strategy; settings: Settings; seed: number }
+  | { job: 'game'; request: unknown }
+  | { job: 'run'; strategy: Strategy; settings: Settings; pockets: number[]; from: number }
   | { job: 'sizes'; strategy: Strategy; settings: Settings; openings: number[]; seed: number }
   | { job: 'coach'; strategy: Strategy; settings: Settings; pockets: number[] }
   | { job: 'stats'; strategy: Strategy; seed: number }

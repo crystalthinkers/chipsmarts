@@ -1,7 +1,12 @@
 //! Roulette rules, strategy definitions and the Monte Carlo simulator.
 
+pub mod baccarat;
+pub mod blackjack;
 mod coach;
-pub use coach::{coach, Advice};
+mod games;
+pub mod holdem;
+pub use games::{game, GameReply, GameRequest};
+pub use coach::{coach, play_on, Advice, Run};
 
 use rand::{rngs::SmallRng, Rng, SeedableRng};
 use serde::{Deserialize, Serialize};

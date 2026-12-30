@@ -302,7 +302,7 @@ export function Lab({ user, id, from, share }: { user: User | null | undefined; 
 
   return (
     <section className="band white lab">
-      <h1>{saved ? saved.name : (share && draft.name) || 'Test a strategy'}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h1>{saved ? saved.name : (share && draft.name) || 'Test a strategy'}</h1><Link className="btn" to="/mine">Saved strategies</Link></div>
       <p className="mt-3 text-lg text-soft">{share ? 'Someone shared this strategy with you. Change anything you like, then save your own copy.' : saved && STATIC ? 'Saved in this browser.' : saved
         ? <>By <Link to={'/u/' + saved.author}>{saved.author}</Link>. {own ? (saved.published ? 'Published.' : 'Private.') : 'Change anything you like, then save your own copy.'}</>
         : 'Pick a system, move a slider and watch what happens over 2,000 sessions.'}</p>

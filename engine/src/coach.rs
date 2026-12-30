@@ -111,6 +111,37 @@ pub fn coach(s: &Strategy, o: &Settings, pockets: &[usize]) -> Result<Advice, St
     unreachable!("the loop returns on its last turn")
 }
 
+#[derive(Serialize)]
+pub struct Turn {
+    pub stake: f64,
+    pub net: f64,
+}
+
+#[derive(Serialize)]
+pub struct Run {
+    /// One entry for each spin played. Shorter than asked for when the strategy stops early.
+    pub turns: Vec<Turn>,
+    pub done: Option<String>,
+}
+
+/// Plays on from the spins so far, following the advice each time.
+pub fn play_on(s: &Strategy, o: &Settings, pockets: &[usize], from: usize) -> Result<Run, String> {
+    if from > pockets.len() || pockets.len() - from > 500 {
+        return Err("Play between 1 and 500 spins at a time.".into());
+    }
+    let mut turns = vec![];
+    let mut now = coach(s, o, &pockets[..from])?;
+    for end in from + 1..=pockets.len() {
+        if now.done.is_some() {
+            break;
+        }
+        let next = coach(s, o, &pockets[..end])?;
+        turns.push(Turn { stake: now.bets.iter().map(|b| b.amount).sum(), net: next.bankroll - now.bankroll });
+        now = next;
+    }
+    Ok(Run { turns, done: now.done })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +164,17 @@ mod tests {
         }
         assert_eq!(next("martingale", &[2]).why, "You lost, so double your bet.");
         assert_eq!(next("martingale", &[2, 2, 1]).bankroll, 1010.0);
+    }
+
+    #[test]
+    fn plays_many_spins_in_one_go() {
+        let o = Settings::default();
+        let run = play_on(&get("martingale"), &o, &[2, 2, 1, 2], 1).unwrap();
+        assert_eq!(run.turns.iter().map(|t| (t.stake, t.net)).collect::<Vec<_>>(), [(20., -20.), (40., 40.), (10., -10.)]);
+        // Seven losses in a row stop it early.
+        let run = play_on(&get("martingale"), &o, &[2; 40], 0).unwrap();
+        assert!(run.turns.len() < 40 && run.done.is_some());
+        assert!(play_on(&get("flat"), &o, &[1; 501], 0).is_err());
     }
 
     #[test]

@@ -27,6 +27,8 @@ pub fn routes() -> Router<App> {
         .route("/builtins", get(|| async { Json(engine::builtins()) }))
         .route("/simulate", post(simulate))
         .route("/sizes", post(sizes))
+        .route("/game", post(game))
+        .route("/run", post(run))
         .route("/coach", post(coach))
         .route("/strategies", get(mine).post(create))
         .route("/strategies/{id}", get(one).put(update).delete(remove))
@@ -55,6 +57,22 @@ struct SizesRequest {
 
 async fn sizes(State(app): State<App>, Json(q): Json<SizesRequest>) -> Result<Json<Vec<engine::BetSize>>, Fail> {
     app.heavy(move || engine::bet_sizes(&q.strategy, &q.settings, &q.openings, rand::random())).await?.map(Json).map_err(Fail::bad)
+}
+
+#[derive(Deserialize)]
+struct RunRequest {
+    strategy: Strategy,
+    settings: Settings,
+    pockets: Vec<usize>,
+    from: usize,
+}
+
+async fn run(State(app): State<App>, Json(q): Json<RunRequest>) -> Result<Json<engine::Run>, Fail> {
+    app.heavy(move || engine::play_on(&q.strategy, &q.settings, &q.pockets, q.from)).await?.map(Json).map_err(Fail::bad)
+}
+
+async fn game(State(app): State<App>, Json(q): Json<engine::GameRequest>) -> Result<Json<engine::GameReply>, Fail> {
+    app.heavy(move || engine::game(&q)).await?.map(Json).map_err(Fail::bad)
 }
 
 #[derive(Deserialize)]

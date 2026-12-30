@@ -15,10 +15,10 @@ const pocket = (r1: number, r2: number, i: number, A: number) => {
   return `M${pt(r2, a)}A${r2} ${r2} 0 0 1 ${pt(r2, b)}L${pt(r1, b)}A${r1} ${r1} 0 0 0 ${pt(r1, a)}Z`
 }
 
-export function Wheel({ american, turn, rolling, result }: { american: boolean; turn: number; rolling: boolean; result?: string }) {
+export function Wheel({ american, turn, rolling, quick, result }: { american: boolean; turn: number; rolling: boolean; quick?: boolean; result?: string }) {
   const numbers = order(american), A = 360 / numbers.length
   return (
-    <svg className="wheel" viewBox="0 0 612 612" role="img" aria-label={american ? 'American wheel with 0 and 00' : 'European wheel with a single 0'}>
+    <svg className={quick ? 'wheel quick' : 'wheel'} viewBox="0 0 612 612" role="img" aria-label={american ? 'American wheel with 0 and 00' : 'European wheel with a single 0'}>
       <defs>
         <linearGradient id="wood" x2="1" y2="1"><stop stopColor="#b5622f" /><stop offset="1" stopColor="#521f12" /></linearGradient>
         <radialGradient id="pearl" cx=".35" cy=".3"><stop stopColor="#fff" /><stop offset="1" stopColor="#c9cfe8" /></radialGradient>

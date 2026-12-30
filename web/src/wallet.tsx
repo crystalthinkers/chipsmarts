@@ -1,6 +1,7 @@
 import { useRef, useState, useSyncExternalStore } from 'react'
 
-export type Game = 'roulette' | 'blackjack'
+export type Game = 'roulette' | 'blackjack' | 'poker' | 'baccarat'
+const GAMES: Game[] = ['roulette', 'blackjack', 'poker', 'baccarat']
 type Score = { rounds: number; net: number }
 export type Wallet = { start: number; balance: number; rounds: number; points: number[]; high: number; low: number; games: Record<Game, Score> }
 
@@ -9,14 +10,16 @@ export const LEAST = 20, MOST = 1_000_000
 const PRESETS = [50, 100, 200, 500, 1000, 2000, 5000, 10000]
 const valid = (n: number) => Number.isInteger(n) && n >= LEAST && n <= MOST
 const cents = (n: number) => Math.round(n * 100) / 100
-const open = (start: number): Wallet => ({ start, balance: start, rounds: 0, points: [start], high: start, low: start, games: { roulette: { rounds: 0, net: 0 }, blackjack: { rounds: 0, net: 0 } } })
+const open = (start: number): Wallet => ({ start, balance: start, rounds: 0, points: [start], high: start, low: start, games: Object.fromEntries(GAMES.map(g => [g, { rounds: 0, net: 0 }])) as Record<Game, Score> })
 
 function restore(): Wallet {
   try {
     const w = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Wallet | null
     const good = w && valid(w.start) && [w.balance, w.high, w.low, w.rounds].every(n => Number.isFinite(n) && n >= 0) && Array.isArray(w.points) && w.points.every(Number.isFinite)
-      && (['roulette', 'blackjack'] as const).every(g => Number.isFinite(w.games?.[g]?.net) && Number.isFinite(w.games[g].rounds))
-    if (good) return w
+    if (good) return { ...w, games: Object.fromEntries(GAMES.map(g => {
+      const s = w.games?.[g]
+      return [g, s && Number.isFinite(s.net) && Number.isFinite(s.rounds) ? s : { rounds: 0, net: 0 }]
+    })) as Record<Game, Score> }
   } catch { /* storage is optional */ }
   return open(1000)
 }
@@ -33,14 +36,18 @@ export const getWallet = () => wallet
 export const useWallet = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f) }, getWallet)
 export const newSession = (start: number) => { if (valid(start)) save(open(start)) }
 /** Records one finished round. */
-export function settle(game: Game, net: number) {
-  const balance = Math.max(0, cents(wallet.balance + net)), g = wallet.games[game]
+export const settle = (game: Game, net: number) => settleMany(game, [net])
+/** Records several rounds at once. */
+export function settleMany(game: Game, nets: number[]) {
+  const g = wallet.games[game], run: number[] = []
+  let balance = wallet.balance
+  for (const n of nets) run.push((balance = Math.max(0, cents(balance + n))))
   // Long sessions keep every other point, so the line stays small.
-  const points = [...wallet.points, balance]
+  let points = [...wallet.points, ...run]
+  while (points.length > 240) points = points.filter((_, i) => i % 2 === 0 || i === points.length - 1)
   save({
-    ...wallet, balance, rounds: wallet.rounds + 1, high: Math.max(wallet.high, balance), low: Math.min(wallet.low, balance),
-    points: points.length > 240 ? points.filter((_, i) => i % 2 === 0 || i === points.length - 1) : points,
-    games: { ...wallet.games, [game]: { rounds: g.rounds + 1, net: cents(g.net + net) } },
+    ...wallet, balance, rounds: wallet.rounds + nets.length, high: Math.max(wallet.high, ...run), low: Math.min(wallet.low, ...run), points,
+    games: { ...wallet.games, [game]: { rounds: g.rounds + nets.length, net: cents(g.net + nets.reduce((a, n) => a + n, 0)) } },
   })
 }
 
@@ -73,9 +80,9 @@ export function StartWith({ id, label = 'Start with' }: { id: string; label?: st
   )
 }
 
-function Line({ points, start }: { points: number[]; start: number }) {
+export function Line({ points, start }: { points: number[]; start: number }) {
   const w = 400, h = 130, top = Math.max(...points, start) * 1.08, low = Math.min(...points, start) * 0.92, span = top - low || 1
-  const x = (i: number) => (points.length < 2 ? 0 : (i / (points.length - 1)) * (w - 12)) + 6, y = (v: number) => h - ((v - low) / span) * h
+  const x = (i: number) => (points.length < 2 ? 0 : (i / (points.length - 1)) * (w - 12)) + 6, y = (v: number) => h - 8 - ((v - low) / span) * (h - 16)
   const last = points[points.length - 1], tone = last < start ? 'var(--color-chip)' : 'var(--color-win)'
   return (
     <svg className="w-full" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Your wallet over this session">
@@ -106,8 +113,8 @@ export function WalletButton() {
           <div className="grid grid-cols-3 gap-3 text-[15px] text-soft">
             <div><b className="block text-[20px] text-ink">{money(w.high)}</b>highest</div><div><b className="block text-[20px] text-ink">{money(w.low)}</b>lowest</div><div><b className="block text-[20px] text-ink">{w.rounds}</b>{w.rounds === 1 ? 'round' : 'rounds'}</div>
           </div>
-          {(['roulette', 'blackjack'] as const).filter(g => w.games[g].rounds).map(g => (
-            <div key={g} className="flex justify-between border-t border-rule pt-3"><span className="capitalize">{g}, {w.games[g].rounds} {w.games[g].rounds === 1 ? 'round' : 'rounds'}</span><b className={w.games[g].net > 0 ? 'up' : w.games[g].net < 0 ? 'down' : ''}>{signed(w.games[g].net)}</b></div>
+          {GAMES.filter(g => w.games[g].rounds).map(g => (
+            <div key={g} className="flex justify-between border-t border-rule pt-3"><span>{g[0].toUpperCase() + g.slice(1)}, {w.games[g].rounds} {w.games[g].rounds === 1 ? 'round' : 'rounds'}</span><b className={w.games[g].net > 0 ? 'up' : w.games[g].net < 0 ? 'down' : ''}>{signed(w.games[g].net)}</b></div>
           ))}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
             <StartWith id="wallet-start" label="New session with" />
