@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as Key, type PointerEvent as Press } from 'react'
 import { api, coverText, getBuiltins, message, moveText, pct, STANDARD, type Advice, type Builtin, type Draft, type Report, type Saved, type Settings } from './api'
+import { flip, loadBets, MOST_SAVED, neighbours, saveBets, type Chip } from './bets'
 import { PLAY } from './Lab'
 import { getMoney, plan, tray } from './money'
 import { Outcomes } from './Outcomes'
 import { Picker } from './Picker'
-import { Customise, usePrefs } from './prefs'
+import { Customise, setPref, usePrefs } from './prefs'
 import { go, Link } from './router'
 import { canon, inside } from './table'
 import { Broke, getWallet, money, Line, settleMany, StartWith, useWallet } from './wallet'
 import { colour, isRed, order, Wheel } from './Wheel'
 
 type Spot = { id: string; label: string; name: string; covers: string[]; pays: number; kind: string; place: CSSProperties }
-type Chip = { id: string; amount: number }
 /** A strategy being played with the coach. */
 type Lesson = { own?: number; name: string; how: string; strategy: Draft['strategy']; settings: Settings }
 
@@ -126,6 +126,8 @@ export function Practice({ play }: { play: string | null }) {
   const [times, setTimes] = useState(1)
   const [batch, setBatch] = useState<Batch>()
   const [factor, setFactor] = useState(2)
+  const [undo, setUndo] = useState<Chip[][]>([])
+  const [mine, setMine] = useState(loadBets)
   const [carryOn, setCarryOn] = useState(false)
   const [error, setError] = useState('')
   const timer = useRef(0)
@@ -140,6 +142,7 @@ export function Practice({ play }: { play: string | null }) {
     clearTimeout(timer.current)
     setSpinning(false)
     setChips(next)
+    setUndo([])
     setLast([])
     setResult(undefined)
     setPast([])
@@ -221,34 +224,45 @@ export function Practice({ play }: { play: string | null }) {
     if (auto && ready && !ready.done && !spinning) setChips(orders)
   }, [auto, ready, spinning])
 
+  /** Changes the bets on the table in a way Undo can take back. */
+  const edit = (next: Chip[]) => {
+    setUndo(u => [...u, chips].slice(-50))
+    setChips(next)
+    if (!lesson) setResult(undefined)
+  }
   const place = (id: string, amount = value) => {
     if (spinning || review) return
     setFocus(id)
     if (!lesson) setResult(undefined)
-    if (amount <= balance) setChips([...chips, { id, amount }])
+    if (amount <= balance) edit([...chips, { id, amount }])
   }
   const clear = (id: string) => {
-    if (!spinning) setChips(chips.filter(c => c.id !== id))
+    if (!spinning) edit(chips.filter(c => c.id !== id))
   }
   /** Takes back the newest chip on one spot. */
   const takeOne = (id: string) => {
     const i = chips.findLastIndex(c => c.id === id)
-    if (!spinning && i >= 0) setChips(chips.filter((_, j) => j !== i))
+    if (!spinning && i >= 0) edit(chips.filter((_, j) => j !== i))
   }
   /** Sets the whole amount on one spot. */
   const resize = (id: string, amount: number) => {
     const now = placed.get(id) ?? 0
     if (spinning || review || amount - now > balance) return
     setFocus(id)
-    setChips(amount < 1 ? chips.filter(c => c.id !== id) : [...chips.filter(c => c.id !== id), { id, amount }])
+    edit(amount < 1 ? chips.filter(c => c.id !== id) : [...chips.filter(c => c.id !== id), { id, amount }])
   }
   /** Every bet on the table, grown or shrunk. Chips on one spot count together, so rounding to whole dollars happens once. */
   const scaled = (by: number): Chip[] => [...placed].map(([id, n]) => ({ id, amount: Math.max(1, Math.round(n * by)) }))
   const grown = scaled(factor), shrunk = scaled(1 / factor)
+  const flipped = flip(placed)
+  const nameOf = (id: string) => (/^n\d+$/.test(id) ? byId.get(id)!.label : byId.get(id)!.name)
+  const titleOf = (b: Chip[]) => b.slice(0, 2).map(c => nameOf(c.id)).join(' + ') + (b.length > 2 ? ` + ${b.length - 2} more` : '')
+  const keepBets = (next: Chip[][]) => { setMine(next); saveBets(next) }
+  const totalOf = (b: Chip[]) => b.reduce((a, c) => a + c.amount, 0)
   const drop = (to: string | undefined, amount: number, from?: string) => {
     if (!from) return void (to && place(to, amount))
     if (!to) clear(from)
-    else if (to !== from) { setChips(chips.map(c => (c.id === from ? { ...c, id: to } : c))); setFocus(to) }
+    else if (to !== from) { edit(chips.map(c => (c.id === from ? { ...c, id: to } : c))); setFocus(to) }
   }
   const dropRef = useRef(drop)
   dropRef.current = drop
@@ -355,8 +369,9 @@ export function Practice({ play }: { play: string | null }) {
       setResult({ pocket, net: total })
       setPast(h => [...played.slice(-6).reverse(), ...h].slice(0, 6))
       setLast(chips)
-      // Free play keeps its chips after a run, ready to go again.
-      if (times === 1 || lesson || wallet.balance + total < staked) setChips([])
+      setUndo([])
+      // Free play keeps its chips after a run, or after every spin if the player asks.
+      if ((times === 1 && !prefs.keep) || lesson || wallet.balance + total < staked) setChips([])
       setSpinning(false)
       if (lesson) setRounds(r => [...r, ...played])
     }, still ? 0 : times > 1 ? 1700 : 4000)
@@ -395,6 +410,10 @@ export function Practice({ play }: { play: string | null }) {
   const outside = prefs.outside || table.some(s => isOutside(s) && needs(s))
   const shown = table.filter(s => (isOutside(s) ? outside : s.kind.startsWith('line') ? prefs.lines || needs(s) : true))
   const chosen = placed.has(focus) ? focus : chips[chips.length - 1]?.id
+  // A bet on one number can spread to the pockets beside it on the wheel.
+  const single = chosen && /^n\d+$/.test(chosen) ? byId.get(chosen) : undefined
+  const beside = single ? neighbours(single.covers[0], order(american)).map(n => 'n' + n) : []
+  const spread: Chip[] = single ? [...[...placed].filter(([id]) => id !== single.id && !beside.includes(id)).map(([id, amount]) => ({ id, amount })), ...[...beside, single.id].map(id => ({ id, amount: placed.get(single.id)! }))] : []
   // The selected bet: its size, and a way to take it off the table.
   const adjust = (
     <div className="adjust" role="group" aria-label="Selected bet">
@@ -425,7 +444,7 @@ export function Practice({ play }: { play: string | null }) {
     const total = placed.get(s.id), want = target.get(s.id) ?? 0
     const asked = !spinning && want > (total ?? 0)
     const line = s.kind.startsWith('line')
-    const hot = line ? false : !lesson && result && !chips.length ? s.covers.includes(result.pocket)
+    const hot = line ? false : !lesson && result ? s.covers.includes(result.pocket)
       : (!lesson || (focus && !review)) && s.covers.every(n => seen.covers.includes(n)) && s.covers.length <= seen.covers.length
     return (
       <button key={s.id} type="button" data-spot={s.id} tabIndex={line ? -1 : undefined} title={line ? s.name : undefined} className={`${s.kind} ${drag?.over === s.id ? 'over' : ''} ${total && chosen === s.id ? 'chosen' : ''} ${asked ? 'target' : hot ? 'hot' : ''}`} style={s.place}
@@ -511,7 +530,7 @@ export function Practice({ play }: { play: string | null }) {
               {drag?.from && !drag.over ? <><b>Let go to remove this chip.</b></>
                 : !focus && !result && !spinning ? <><b>Drag chips onto the table or tap a spot, then spin.</b> Drop on a line or corner to cover 2, 3, 4 or 6 numbers.</>
                 : spinning ? <><b>No more bets.</b> The ball is rolling.</>
-                : result ? <>{outcome} Place new chips or repeat your last bet.</>
+                : result ? <>{outcome} {chips.length ? 'Your bets are still on the table.' : 'Place new chips or repeat your last bet.'}</>
                 : chips.length > 1 && focus === chips[chips.length - 1].id ? <><b>{money(staked)} on the table</b> covers {covered.size} of {pockets} pockets, and {wins === covered.size ? 'every one of them' : wins ? `${wins} of them` : 'none of them'} would leave you with a profit.</>
                 : <><b>{seen.name}</b> covers {seen.covers.length} of {pockets} pockets, wins {((seen.covers.length / pockets) * 100).toFixed(1)}% of spins and pays {seen.pays} to 1.</>}
             </p>
@@ -519,25 +538,6 @@ export function Practice({ play }: { play: string | null }) {
           {!review && !broke && <div className="flex-none max-sm:hidden">{adjust}</div>}
           </div>
           <div className={outside ? 'felt' : 'felt inner'} onPointerLeave={e => e.pointerType === 'mouse' && setFocus(lesson ? '' : chips.length ? chips[chips.length - 1].id : focus)}>{shown.map(cell)}</div>
-          <div className="tries flex flex-wrap items-center gap-2 text-[15px] text-soft">
-            {lesson ? <>
-              <button disabled={spinning || !orders.length || review || matches} onClick={() => setChips(orders)}>Place it for me</button>
-              <label className="auto"><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />Place every bet for me</label>
-            </> : prefs.quick && <>
-              <span>Try a bet:</span>
-              {tries(cash).map(([name, bet]) => <button key={name} disabled={spinning} onClick={() => {
-                if (bet.reduce((a, c) => a + c.amount, 0) > balance + staked) return
-                setChips(bet); setResult(undefined); setFocus(bet[0].id)
-              }}>{name}</button>)}
-            </>}
-            {prefs.resize && !lesson && <><i className="basis-full max-sm:hidden" /><div className="scale" role="group" aria-label="Change every bet">
-              <span>All bets</span>
-              <button disabled={spinning || !chips.length || same(sums(shrunk), placed)} aria-label={`Divide every bet by ${factor}`} onClick={() => setChips(shrunk)}>÷{factor}</button>
-              <button disabled={spinning || !chips.length || grown.reduce((a, c) => a + c.amount, 0) > wallet.balance} aria-label={`Multiply every bet by ${factor}`} onClick={() => setChips(grown)}>×{factor}</button>
-              <select aria-label="Multiply or divide by" title="Multiply or divide by" value={factor} onChange={e => setFactor(Number(e.target.value))}>{FACTORS.map(n => <option key={n} value={n}>by {n}</option>)}</select>
-            </div></>}
-            {prefs.chance && bet.length > 0 && !review && <span className="chance" aria-live="polite"><i style={{ '--p': (wins / pockets) * 100 + '%' } as CSSProperties} /><b>{((wins / pockets) * 100).toFixed(1)}%</b> chance to profit</span>}
-          </div>
           <div className="controls items-center max-sm:grid sm:mt-0.5 sm:flex sm:flex-wrap sm:gap-2.5">
             <div className="values mr-1.5 flex gap-2" role="group" aria-label="Chip value">
               {tokens.map(v => <button key={v} className={'chip v' + v} aria-pressed={v === value} aria-label={`$${v} chip`} onPointerDown={e => { setValue(v); grab(e, v) }} onClick={() => setValue(v)}>{v}</button>)}
@@ -547,9 +547,37 @@ export function Practice({ play }: { play: string | null }) {
               <button className="go spin" disabled={spinning || !chips.length || !matches || review} onClick={spin}>{spinning ? 'Spinning' : 'Spin'}</button>
               <select aria-label="How many spins" title="How many spins" value={times} disabled={spinning} onChange={e => setTimes(Number(e.target.value))}>{TIMES.map(n => <option key={n} value={n}>×{n}</option>)}</select>
             </div>
+            {(undo.length > 0 || !!lesson || !last.length || chips.length > 0) && <button disabled={spinning || !undo.length} onClick={() => { setChips(undo[undo.length - 1]); setUndo(undo.slice(0, -1)) }}>Undo</button>}
             {!lesson && last.length > 0 && !chips.length
-              ? <button className="again" disabled={spinning || lastTotal > balance} onClick={() => { setChips(last); setResult(undefined) }}>Repeat bet</button>
-              : <><button disabled={spinning || !chips.length} onClick={() => setChips(chips.slice(0, -1))}>Undo</button><button disabled={spinning || !chips.length} onClick={() => setChips([])}>Clear</button></>}
+              ? <button className={undo.length ? '' : 'again'} disabled={spinning || lastTotal > balance} onClick={() => edit(last)}>{undo.length ? 'Repeat' : 'Repeat bet'}</button>
+              : <button disabled={spinning || !chips.length} onClick={() => edit([])}>Clear</button>}
+          </div>
+          <div className="tries flex flex-wrap items-center gap-2 text-[15px] text-soft">
+            {lesson ? <>
+              <button disabled={spinning || !orders.length || review || matches} onClick={() => edit(orders)}>Place it for me</button>
+              <label className="auto"><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />Place every bet for me</label>
+            </> : prefs.quick && <>
+              <span>Try a bet:</span>
+              {tries(cash).map(([name, bet]) => <button key={name} disabled={spinning} onClick={() => {
+                if (bet.reduce((a, c) => a + c.amount, 0) > balance + staked) return
+                edit(bet); setFocus(bet[0].id)
+              }}>{name}</button>)}
+              {mine.map((b, i) => b.every(c => byId.has(c.id)) && <span key={i} className="kept">
+                <button disabled={spinning || totalOf(b) > wallet.balance} title={b.map(c => `${money(c.amount)} on ${nameOf(c.id)}`).join(', ')} onClick={() => { edit(b); setFocus(b[0].id) }}>★ {titleOf(b)}, {money(totalOf(b))}</button>
+                <button aria-label={`Remove saved bet ${titleOf(b)}`} title="Remove saved bet" onClick={() => keepBets(mine.filter((_, j) => j !== i))}>×</button>
+              </span>)}
+              <button disabled={!chips.length || mine.length >= MOST_SAVED || mine.some(b => same(sums(b), placed))} title={mine.length >= MOST_SAVED ? `You can save ${MOST_SAVED} bets. Remove one first.` : 'Keep these bets for next time'} onClick={() => keepBets([...mine, [...placed].map(([id, amount]) => ({ id, amount }))])}>☆ Save bet</button>
+            </>}
+            {prefs.resize && !lesson && <><i className="basis-full max-sm:hidden" /><div className="scale" role="group" aria-label="Change every bet">
+              <span>All bets</span>
+              <button disabled={spinning || !chips.length || same(sums(shrunk), placed)} aria-label={`Divide every bet by ${factor}`} onClick={() => edit(shrunk)}>÷{factor}</button>
+              <button disabled={spinning || !chips.length || grown.reduce((a, c) => a + c.amount, 0) > wallet.balance} aria-label={`Multiply every bet by ${factor}`} onClick={() => edit(grown)}>×{factor}</button>
+              <select aria-label="Multiply or divide by" title="Multiply or divide by" value={factor} onChange={e => setFactor(Number(e.target.value))}>{FACTORS.map(n => <option key={n} value={n}>by {n}</option>)}</select>
+            </div>
+            <button disabled={spinning || !chips.length || same(sums(flipped), placed)} title="Red to black, odd to even, low to high, and dozens or columns to the ones you left open. Numbers stay." onClick={() => edit(flipped)}>⇄ Flip</button>
+            <button disabled={spinning || !single || totalOf(spread) > wallet.balance || same(sums(spread), placed)} title="Bet the same on the two pockets either side of your number on the wheel" onClick={() => edit(spread)}>Neighbours{single && ' of ' + single.label}</button>
+            <label className="auto"><input type="checkbox" checked={prefs.keep} onChange={e => setPref('keep', e.target.checked)} />Keep bets after a spin</label></>}
+            {prefs.chance && bet.length > 0 && !review && <span className="chance" aria-live="polite"><i style={{ '--p': (wins / pockets) * 100 + '%' } as CSSProperties} /><b>{((wins / pockets) * 100).toFixed(1)}%</b> chance to profit</span>}
           </div>
           {drag && <div ref={ghost} className={`flying ${drag.from ? '' : 'chip v' + drag.amount} ${drag.from && !drag.over ? 'leaving' : ''}`} aria-hidden="true">{drag.amount}</div>}
           {prefs.chance && bet.length > 0 && !review && !broke && <Outcomes pockets={order(american)} bets={[...sums(bet)].flatMap(([id, amount]) => {

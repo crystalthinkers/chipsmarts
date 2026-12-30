@@ -1,8 +1,8 @@
 import { useRef, useSyncExternalStore } from 'react'
 
-export type Prefs = { lines: boolean; outside: boolean; adjust: boolean; resize: boolean; quick: boolean; chance: boolean; stats: boolean; chips: number[] | null }
+export type Prefs = { lines: boolean; outside: boolean; adjust: boolean; resize: boolean; keep: boolean; quick: boolean; chance: boolean; stats: boolean; chips: number[] | null }
 const KEY = 'chipsmarts-table'
-const DEFAULTS: Prefs = { lines: true, outside: true, adjust: true, resize: true, quick: true, chance: true, stats: true, chips: null }
+const DEFAULTS: Prefs = { lines: true, outside: true, adjust: true, resize: true, keep: false, quick: true, chance: true, stats: true, chips: null }
 const CHIPS = [1, 2, 5, 10, 25, 50, 100, 500, 1000]
 const MOST_CHIPS = 6
 
@@ -23,6 +23,7 @@ function save(next: Prefs) {
   try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* storage is optional */ }
   listeners.forEach(f => f())
 }
+export const setPref = (key: 'keep', on: boolean) => save({ ...prefs, [key]: on })
 /** What the player has chosen to see on the practice table, remembered in this browser. */
 export const usePrefs = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f) }, () => prefs)
 
@@ -32,7 +33,7 @@ const BETS: [keyof Prefs, string, string][] = [
 ]
 const TOOLS: [keyof Prefs, string, string][] = [
   ['adjust', 'Increase and decrease', 'Minus and plus buttons for the selected bet'],
-  ['resize', 'Change all bets', 'Multiply or divide every bet at once'],
+  ['resize', 'Change all bets', 'Multiply, divide or flip every bet, and add neighbours'],
   ['quick', 'Quick bets', 'Ready-made bets to try'],
   ['chance', 'Chances and payouts', 'What each result would pay, and how likely it is'],
   ['stats', 'Running totals', 'Play money, winnings and house edge'],
