@@ -5,6 +5,8 @@ export type Progression =
   | { type: 'rules'; onLoss: Step; onWin: Step; resetAfterWins: number; resetAfterLosses: number }
   | { type: 'fibonacci' }
   | { type: 'labouchere'; line: number[] }
+  | { type: 'sequence'; steps: number[] }
+  | { type: 'grind' }
 export type Strategy = {
   legs: { cover: string; share: number }[]
   progression: Progression
@@ -17,7 +19,7 @@ export type Stats = Record<
   'winChance' | 'houseEdge' | 'ahead' | 'behind' | 'broke' | 'averageWagered' | 'averageCost' | 'lowFinish' | 'medianFinish' | 'highFinish' | 'topBet',
   number
 >
-export type Builtin = { key: string; name: string; how: string; verdict: string; strategy: Strategy }
+export type Builtin = { key: string; name: string; group: string; how: string; example: string; verdict: string; strategy: Strategy }
 export type SampleSpin = { pocket: string; stake: number; net: number; bankroll: number }
 export type Compared = { key: string; name: string; stats: Stats }
 export type Report = { stats: Stats; paths: [number, number][][]; sample: SampleSpin[]; compare: Compared[]; wheels: Compared[] }
@@ -85,11 +87,11 @@ const step = (s: Step) =>
   : `${s.by < 0 ? 'lower' : 'raise'} the bet by ${Math.abs(s.by)} opening ${Math.abs(s.by) === 1 ? 'bet' : 'bets'}`
 
 export const coverText = (s: Strategy) => {
-  const t = s.legs.map(l => (s.legs.length > 1 ? l.share + '% on ' : '') + (coverName.get(l.cover) ?? l.cover)).join(', ')
+  const t = s.legs.map(l => (s.legs.length > 1 ? Math.round(l.share * 10) / 10 + '% on ' : '') + (coverName.get(l.cover) ?? l.cover)).join(', ')
   return t + (s.stake.type === 'percent' ? `, ${s.stake.pct}% of bankroll` : '')
 }
 export const moveText = ({ progression: p }: Strategy) =>
-  p.type === 'rules' && p.onLoss.op === 'same' && p.onWin.op === 'same' ? 'Keep the same bet, win or lose' : p.type === 'fibonacci' ? 'Fibonacci steps' : p.type === 'labouchere' ? `Labouchère line ${p.line.join(', ')}` : `Lose: ${step(p.onLoss)}. Win: ${step(p.onWin)}`
+  p.type === 'rules' && p.onLoss.op === 'same' && p.onWin.op === 'same' ? 'Keep the same bet, win or lose' : p.type === 'fibonacci' ? 'Fibonacci steps' : p.type === 'labouchere' ? `Labouchère line ${p.line.join(', ')}` : p.type === 'sequence' ? `Steps ${p.steps.join(', ')} after each win, back to the start after a loss` : p.type === 'grind' ? "Oscar's Grind steps" : `Lose: ${step(p.onLoss)}. Win: ${step(p.onWin)}`
 
 /** A strategy in one or two plain sentences. */
 export const describe = (s: Strategy) => `${coverText(s)}. ${moveText(s)}.`

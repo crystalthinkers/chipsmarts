@@ -86,7 +86,7 @@ dl{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 nav .logo{font-weight:800}
 .white .choice [aria-pressed=true]{background:var(--color-ink);border-color:var(--color-ink);color:#fff}
 /* Bets on the lines between numbers */
-.felt{position:relative}
+.felt{position:relative;isolation:isolate}
 .felt .line{position:absolute;left:calc(var(--u)*100%);top:calc((1 - var(--v))*100%);width:19px;height:19px;transform:translate(-50%,-50%);z-index:4;background:none;border:0;border-radius:50%;filter:none}
 .felt .line::before{content:'';position:absolute;inset:0;margin:auto;width:5px;height:5px;border-radius:50%;background:#ffffff8c}
 .felt .tight{height:11px;border-radius:5px}
@@ -165,6 +165,11 @@ dd.won{color:var(--color-gold)}.lesson .money{flex-wrap:wrap}
 .panel{background:#fff;color:var(--color-ink);--soft:#4b5180;--line:#a9afd6;border-radius:16px;padding:14px 18px;font-size:15px}.panel :focus-visible{outline-color:var(--color-brand)}
 .tools{display:grid}.tools>div{display:grid;grid-template-columns:116px minmax(0,1fr);gap:4px 14px;align-items:center;padding:9px 0}.tools>div+div{border-top:1px solid var(--color-rule)}.tools h3{font:600 15px/1.3 var(--font-sans);letter-spacing:0;color:var(--soft)}.tools>div>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .tools button{min-height:40px;padding:8px 14px;font-size:15px}.tools select{width:auto;max-width:100%;min-height:40px;border-radius:99px;padding:6px 12px;font-weight:600}
+.choice button:only-child{border-radius:99px}.sheet .choice [aria-pressed=true]{background:var(--color-ink);border-color:var(--color-ink);color:#fff}
+.book-open{background:#fff;color:var(--color-ink);display:inline-flex;align-items:center;gap:12px;text-align:left}.book-open::after{content:'';flex:none;width:8px;height:8px;margin:-4px 4px 0 auto;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.wide-sheet{width:min(860px,calc(100vw - 32px))}.sheet section{display:grid;gap:12px}
+.book{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.book.samples{grid-template-columns:repeat(3,minmax(0,1fr))}
+.book button{display:grid;gap:4px;align-content:start;text-align:left;border-radius:14px;padding:13px 16px;font-weight:400;font-size:15px;line-height:1.4}.book b{font-size:18px}.book span{color:var(--soft)}.book small{font-size:15px}.book [aria-pressed=true]{border-color:var(--color-brand);box-shadow:inset 0 0 0 2px var(--color-brand);background:var(--color-mist)}
 dialog{margin:auto;width:min(480px,calc(100vw - 32px));max-height:min(760px,calc(100dvh - 32px));border:0;border-radius:22px;padding:0;background:#fff;color:var(--color-ink);--soft:#4b5180;--line:#a9afd6;box-shadow:0 30px 60px #0008;overscroll-behavior:contain}dialog::backdrop{background:#0a1040b3}
 .sheet{padding:20px 22px 26px;display:grid;gap:12px}.sheet header{display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;z-index:2;background:#fff;padding:4px 0 8px}.sheet h3{margin-top:10px;font-size:20px}
 .switch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;font-weight:400;cursor:pointer;padding:7px 0;border-top:1px solid var(--color-rule)}.switch span{color:var(--soft)}.switch b{display:block;font-size:17px;color:var(--color-ink)}
@@ -286,7 +291,8 @@ nav .links{display:none}body{padding-bottom:calc(64px + env(safe-area-inset-bott
 .controls>button{padding-inline:13px;font-size:15px}.controls>div:nth-child(2){grid-row:2;grid-column:1;justify-self:start}.controls .launch{grid-row:2;grid-column:2/-1}.controls .spin{padding-inline:0;flex:1;min-height:50px}.launch select{min-width:0;width:62px;min-height:50px;font-size:15px;padding:6px 2px 6px 9px}.controls .again{grid-column:2/-1;grid-row:1}
 .adjust{gap:0}.adjust button{width:clamp(34px,11vw,43px)}.adjust span{min-width:clamp(50px,18vw,70px)}
 .spinner .wheel{width:clamp(104px,30vw,120px)}@media(width<380px){.spinner{grid-template-columns:120px minmax(0,1fr);column-gap:10px}.spinner .choice button{padding:10px 9px;font-size:14px}}@media(width<350px){nav{gap:0 8px}.logo{font-size:20px;gap:7px}.pays{font-size:13px}.controls>button{padding-inline:8px;font-size:14px}.adjust button{width:30px}.adjust span{min-width:44px;font-size:12px}}
-dialog{margin:auto 0 0;width:100vw;max-width:none;max-height:88dvh;border-radius:22px 22px 0 0}
+.book{grid-template-columns:minmax(0,1fr)}.book.samples{grid-template-columns:repeat(2,minmax(0,1fr))}
+dialog,.wide-sheet{margin:auto 0 0;width:100vw;max-width:none;max-height:88dvh;border-radius:22px 22px 0 0}
 .head{gap:10px 14px}.head .extra:has(.pick){width:100%;margin:0}.head .extra .pick{flex:1}.head h1{font-size:26px}.views a{padding:7px 11px;font-size:15px}
 .summary{gap:8px}.summary>div{width:100%}.summary>div>button{flex:1}.panel{padding:12px 14px}.tools>div{grid-template-columns:minmax(0,1fr)}
 /* Room for three lines, so the table never moves under a finger. */

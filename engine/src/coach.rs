@@ -27,16 +27,28 @@ fn times(by: f64) -> String {
     }
 }
 
-fn reason(rule: &Progression, last: Option<bool>, streak: u32, line: &[f64], opening: f64) -> String {
+fn reason(rule: &Progression, last: Option<bool>, streak: u32, now: &Progress, opening: f64) -> String {
     let result = |won: bool| if won { "You won" } else { "You lost" };
     match (rule, last) {
         (Progression::Labouchere { .. }, _) => {
-            let shown: Vec<String> = line.iter().map(|n| format!("${}", (n * opening).round())).collect();
+            let shown: Vec<String> = now.line.iter().map(|n| format!("${}", (n * opening).round())).collect();
             let start = last.map_or(String::new(), |won| format!("{}, so {}. ", result(won), if won { "cross off both ends" } else { "add that bet to the end" }));
             format!("{start}Your line is {}. Bet the two ends added together.", shown.join(", "))
         }
         (_, None) => "Start with your opening bet.".into(),
         (Progression::Fibonacci, Some(won)) => format!("{}, so move {} along 1, 1, 2, 3, 5, 8.", result(won), if won { "back two steps" } else { "one step" }),
+        (Progression::Sequence { steps }, Some(won)) => {
+            let shown = steps.iter().map(f64::to_string).collect::<Vec<_>>().join(", ");
+            match (won, now.at) {
+                (true, 0) => format!("You won the last step of {shown}, so start again."),
+                (true, at) => format!("You won, so move to step {} of {shown}.", at + 1),
+                _ => format!("You lost, so go back to the start of {shown}."),
+            }
+        }
+        (Progression::Grind, Some(false)) => "You lost, so keep the same bet.".into(),
+        (Progression::Grind, Some(true)) if now.wins == 1 => "This round finished one opening bet ahead, so start a new one.".into(),
+        (Progression::Grind, Some(true)) if (now.units - (1.0 - now.up)).abs() < 1e-9 => "You won. This is all it takes to finish the round one opening bet ahead.".into(),
+        (Progression::Grind, Some(true)) => "You won, so raise your bet by one opening bet.".into(),
         (Progression::Rules { on_loss, on_win, reset_after_wins, reset_after_losses }, Some(won)) => {
             let limit = if won { *reset_after_wins } else { *reset_after_losses };
             if limit > 0 && streak == limit {
@@ -85,7 +97,7 @@ pub fn coach(s: &Strategy, o: &Settings, pockets: &[usize]) -> Result<Advice, St
             } else {
                 None
             };
-            let mut why = if level { "You broke even, so repeat the bet.".into() } else { reason(&s.progression, last, streak, &progress.line, base) };
+            let mut why = if level { "You broke even, so repeat the bet.".into() } else { reason(&s.progression, last, streak, &progress, base) };
             if wanted > stake {
                 why += &format!(" It should be ${wanted}, but the table limit stops you at ${stake}.");
             }
@@ -105,7 +117,7 @@ pub fn coach(s: &Strategy, o: &Settings, pockets: &[usize]) -> Result<Advice, St
                 }
             }
             last = Some(won);
-            progress.advance(won, stake / base);
+            progress.advance(net / base, stake / base);
         }
     }
     unreachable!("the loop returns on its last turn")
@@ -156,7 +168,7 @@ mod tests {
 
     #[test]
     fn follows_each_system() {
-        for (key, want) in [("martingale", [10., 20., 40., 10.]), ("dalembert", [10., 20., 30., 20.]), ("fibonacci", [10., 10., 20., 10.]), ("labouchere", [10., 12., 14., 14.]), ("flat", [10., 10., 10., 10.])] {
+        for (key, want) in [("martingale", [10., 20., 40., 10.]), ("dalembert", [10., 20., 30., 20.]), ("fibonacci", [10., 10., 20., 10.]), ("labouchere", [10., 12., 14., 14.]), ("flat", [10., 10., 10., 10.]), ("steps", [10., 10., 10., 30.]), ("oscar", [10., 10., 10., 20.])] {
             for (i, w) in want.iter().enumerate() {
                 let a = next(key, &[2, 2, 1][..i]);
                 assert_eq!((a.spin, a.bets[0].amount), (i + 1, *w), "{key}");
@@ -183,6 +195,15 @@ mod tests {
         assert_eq!(amounts, [10., 20., 40., 10., 20.]);
         assert!(next("paroli", &[1; 3]).why.contains("3 wins in a row"));
         assert!(next("paroli", &[1; 4]).why.contains("double"));
+    }
+
+    #[test]
+    fn explains_steps_and_rounds() {
+        assert!(next("steps", &[1]).why.contains("step 2 of 1, 3, 2, 6"));
+        assert!(next("steps", &[1; 4]).why.contains("start again"));
+        assert!(next("oscar", &[2, 2, 2, 1]).why.contains("raise"));
+        assert!(next("oscar", &[2, 2, 1, 1]).why.contains("start a new one"));
+        assert!(next("oscar", &[2, 1]).why.contains("all it takes"));
     }
 
     #[test]

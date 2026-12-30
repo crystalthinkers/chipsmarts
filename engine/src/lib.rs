@@ -70,6 +70,10 @@ pub enum Progression {
     },
     Fibonacci,
     Labouchere { line: Vec<f64> },
+    /// Take the next step after each win, counted in opening bets. A loss or the last step starts again.
+    Sequence { steps: Vec<f64> },
+    /// Oscar's Grind: play until one opening bet ahead, raising the bet by one after each win.
+    Grind,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -159,7 +163,11 @@ pub struct Report {
 pub struct Builtin {
     pub key: &'static str,
     pub name: &'static str,
+    /// Which kind of system it is, for grouping in lists.
+    pub group: &'static str,
     pub how: &'static str,
+    /// A short run of play with real amounts.
+    pub example: &'static str,
     pub verdict: &'static str,
     pub strategy: Strategy,
 }
@@ -329,7 +337,15 @@ impl Strategy {
                     between(n, 0.1, 100.0, "Each number in the line")?;
                 }
             }
-            Progression::Fibonacci => {}
+            Progression::Sequence { steps } => {
+                if steps.is_empty() || steps.len() > 20 {
+                    return Err("The steps need between 1 and 20 numbers.".into());
+                }
+                for &n in steps {
+                    between(n, 0.1, 100.0, "Each step")?;
+                }
+            }
+            Progression::Fibonacci | Progression::Grind => {}
         }
         if let Stake::Percent { pct } = self.stake {
             between(pct, 0.1, 100.0, "Bankroll percentage")?;
@@ -347,6 +363,10 @@ struct Progress<'a> {
     losses: u32,
     fib: (f64, f64),
     line: Vec<f64>,
+    /// Position in a sequence.
+    at: usize,
+    /// Profit since the last fresh start, for Oscar's Grind.
+    up: f64,
 }
 
 fn opening_line(line: &[f64]) -> Vec<f64> {
@@ -358,12 +378,13 @@ fn opening_line(line: &[f64]) -> Vec<f64> {
 impl<'a> Progress<'a> {
     fn new(rule: &'a Progression) -> Self {
         let line = if let Progression::Labouchere { line } = rule { opening_line(line) } else { vec![] };
-        Progress { rule, units: 1.0, wins: 0, losses: 0, fib: (0.0, 1.0), line }
+        Progress { rule, units: 1.0, wins: 0, losses: 0, fib: (0.0, 1.0), line, at: 0, up: 0.0 }
     }
 
     fn stake(&self) -> f64 {
         match self.rule {
-            Progression::Rules { .. } => self.units,
+            Progression::Rules { .. } | Progression::Grind => self.units,
+            Progression::Sequence { steps } => steps[self.at],
             Progression::Fibonacci => self.fib.1,
             Progression::Labouchere { .. } => match self.line.as_slice() {
                 [one] => *one,
@@ -373,7 +394,9 @@ impl<'a> Progress<'a> {
         }
     }
 
-    fn advance(&mut self, won: bool, staked: f64) {
+    /// Moves on after a spin. Both amounts are counted in opening bets.
+    fn advance(&mut self, net: f64, staked: f64) {
+        let won = net > 0.0;
         match self.rule {
             Progression::Rules { on_loss, on_win, reset_after_wins, reset_after_losses } => {
                 if won {
@@ -414,6 +437,19 @@ impl<'a> Progress<'a> {
                     self.line.push(staked);
                 }
             }
+            Progression::Sequence { steps } => self.at = if won { (self.at + 1) % steps.len() } else { 0 },
+            Progression::Grind => {
+                self.up += net;
+                self.wins = 0;
+                if self.up >= 1.0 - 1e-9 {
+                    self.wins = 1; // Marks a finished round.
+                    self.up = 0.0;
+                    self.units = 1.0;
+                } else {
+                    // Never bet more than it takes to finish one opening bet ahead.
+                    self.units = if won { (staked + 1.0).min(1.0 - self.up) } else { staked }.max(1.0);
+                }
+            }
         }
     }
 }
@@ -446,7 +482,7 @@ fn session(s: &Strategy, o: &Settings, pay: &[f64], rng: &mut SmallRng, mut each
         out.wagered += stake;
         out.top = out.top.max(stake);
         if net != 0.0 {
-            progress.advance(net > 0.0, stake / base);
+            progress.advance(net / base, stake / base);
         }
         each(spin, pocket, stake, net, out.bankroll);
     }
@@ -552,7 +588,7 @@ pub fn simulate(s: &Strategy, o: &Settings, seed: u64) -> Report {
             sample.push(SampleSpin { pocket, stake, net, bankroll });
         }
     });
-    let compare = builtins().into_iter().map(|b| Compared { key: b.key, name: b.name, stats: quick_stats(&b.strategy, o, &mut rng) }).collect();
+    let compare = builtins().into_iter().filter(|b| b.strategy.check_wheel(o.wheel).is_ok()).map(|b| Compared { key: b.key, name: b.name, stats: quick_stats(&b.strategy, o, &mut rng) }).collect();
     let wheels = [("european", "European, one zero", Wheel::European), ("french", "French, half back on zero", Wheel::French), ("american", "American, 0 and 00", Wheel::American)]
         .into_iter()
         .filter(|(_, _, wheel)| s.check_wheel(*wheel).is_ok())
@@ -571,58 +607,155 @@ pub fn builtins() -> Vec<Builtin> {
         Builtin {
             key: "flat",
             name: "Flat betting",
+            group: "Same bet every spin",
             how: "Bet the same amount every spin, whatever happens.",
+            example: "Win or lose: $10, $10, $10, $10.",
             verdict: "The cheapest and calmest way to play. Your bankroll lasts longest, but there are no dramatic recoveries.",
             strategy: make(red(), rules(Same, Same, 0)),
         },
         Builtin {
+            key: "number",
+            name: "Single number",
+            group: "Same bet every spin",
+            how: "Put the same flat bet on one number every spin.",
+            example: "$10 on 17 pays $350 when it lands, about once in 37 spins.",
+            verdict: "Long dry spells broken by a 35 to 1 payout, at the same edge per dollar as red or black on a European wheel.",
+            strategy: make(vec![leg("n17", 100.0)], rules(Same, Same, 0)),
+        },
+        Builtin {
             key: "martingale",
             name: "Martingale",
+            group: "Raise after a loss",
             how: "Double your bet after every loss. After a win, go back to the opening bet.",
+            example: "Lose $10, lose $20, win $40: you're $10 up. Back to $10.",
             verdict: "Wins a little on most short sessions, then gives it all back in one bad run. The table limit is what breaks it.",
             strategy: make(red(), rules(Percent { by: 100.0 }, Reset, 0)),
         },
         Builtin {
-            key: "paroli",
-            name: "Paroli",
-            how: "Double your bet after each win. Go back to the opening bet after a loss, or after three wins in a row.",
-            verdict: "The Martingale turned around. Losses stay small and a streak pays seven times the opening bet, but streaks of three are uncommon.",
-            strategy: make(red(), rules(Reset, Percent { by: 100.0 }, 3)),
-        },
-        Builtin {
             key: "dalembert",
             name: "D'Alembert",
+            group: "Raise after a loss",
             how: "Raise your bet by one opening bet after a loss. Lower it by one after a win.",
+            example: "Lose $10, lose $20, win $30: next bet $20.",
             verdict: "A gentler climb than doubling. It relies on wins and losses evening out, which the wheel never promises.",
             strategy: make(red(), rules(Units { by: 1.0 }, Units { by: -1.0 }, 0)),
         },
         Builtin {
             key: "fibonacci",
             name: "Fibonacci",
+            group: "Raise after a loss",
             how: "Move one step along 1, 1, 2, 3, 5, 8, 13 after a loss. Move back two steps after a win.",
+            example: "Lose $10, $10, $20 and $30, win $50: next bet $20.",
             verdict: "Climbs slower than the Martingale, but one win no longer recovers everything you lost.",
             strategy: make(red(), Progression::Fibonacci),
         },
         Builtin {
             key: "labouchere",
             name: "Labouchère",
+            group: "Raise after a loss",
             how: "Write a line such as 1, 2, 3, 4 and bet the sum of the two ends. Cross both off after a win. Add the lost bet to the end after a loss.",
+            example: "Line $2, $4, $6, $8: bet $10. Win, and $4, $6 is left: bet $10 again.",
             verdict: "Finishing the line wins its total. Long losing runs stretch the line and push the bets up quickly.",
             strategy: make(red(), Progression::Labouchere { line: vec![1.0, 2.0, 3.0, 4.0] }),
         },
         Builtin {
+            key: "paroli",
+            name: "Paroli",
+            group: "Raise after a win",
+            how: "Double your bet after each win. Go back to the opening bet after a loss, or after three wins in a row.",
+            example: "Win $10, $20 and $40: you're $70 up. Back to $10.",
+            verdict: "The Martingale turned around. Losses stay small and a streak pays seven times the opening bet, but streaks of three are uncommon.",
+            strategy: make(red(), rules(Reset, Percent { by: 100.0 }, 3)),
+        },
+        Builtin {
+            key: "steps",
+            name: "1-3-2-6",
+            group: "Raise after a win",
+            how: "Bet 1, 3, 2, then 6 opening bets, moving on after each win. Start again after a loss or after all four.",
+            example: "Win $10, $30, $20 and $60: you're $120 up. Back to $10.",
+            verdict: "After two wins in a row, the round can't end behind. All four in a row happens about once in 18 tries.",
+            strategy: make(red(), Progression::Sequence { steps: vec![1.0, 3.0, 2.0, 6.0] }),
+        },
+        Builtin {
+            key: "contra",
+            name: "Reverse D'Alembert",
+            group: "Raise after a win",
+            how: "Raise your bet by one opening bet after a win. Lower it by one after a loss.",
+            example: "Win $10, win $20, lose $30: next bet $20.",
+            verdict: "Bets grow only while you're winning, so losing runs stay cheap. The last, biggest bet of a streak always loses.",
+            strategy: make(red(), rules(Units { by: -1.0 }, Units { by: 1.0 }, 0)),
+        },
+        Builtin {
+            key: "oscar",
+            name: "Oscar's Grind",
+            group: "Raise after a win",
+            how: "Aim to win one opening bet per round. Keep the same bet after a loss and raise it by one after a win.",
+            example: "Lose $10, lose $10, win $10, win $20: you're $10 up. Start a new round.",
+            verdict: "Most rounds end with a small win. A bad round can drag on, with bets that keep growing.",
+            strategy: make(red(), Progression::Grind),
+        },
+        Builtin {
+            key: "dozens",
+            name: "Two dozens",
+            group: "Cover more numbers",
+            how: "Split a flat stake between the first and second dozens.",
+            example: "$10 on each: 1 to 24 wins $10, anything else loses $20.",
+            verdict: "Wins about two spins in three. Each loss costs what two wins earned.",
+            strategy: make(vec![leg("dozen1", 50.0), leg("dozen2", 50.0)], rules(Same, Same, 0)),
+        },
+        Builtin {
+            key: "column",
+            name: "Black and a column",
+            group: "Cover more numbers",
+            how: "Put 60% on black and 40% on the third column, which is mostly red.",
+            example: "$12 on black and $8 on the column: 26 numbers win, 4 of them pay $28.",
+            verdict: "Covers 26 of the 37 pockets. The other 11 take the whole stake, five times a usual win.",
+            strategy: make(vec![leg("black", 60.0), leg("col3", 40.0)], rules(Same, Same, 0)),
+        },
+        Builtin {
             key: "bond",
             name: "James Bond",
+            group: "Cover more numbers",
             how: "Split a flat stake three ways: 70% on 19 to 36, 25% on 13 to 18, and 5% on zero.",
+            example: "$14, $5 and $1: 19 to 36 wins $8, 13 to 18 wins $10, zero wins $16.",
             verdict: "Covers 25 of the 37 pockets, so you win about two spins in three. Any number from 1 to 12 takes the whole stake.",
             strategy: make(vec![leg("high", 70.0), leg("six3", 25.0), leg("n0", 5.0)], rules(Same, Same, 0)),
         },
         Builtin {
-            key: "number",
-            name: "Single number",
-            how: "Put the same flat bet on one number every spin.",
-            verdict: "Long dry spells broken by a 35 to 1 payout, at the same edge per dollar as red or black on a European wheel.",
-            strategy: make(vec![leg("n17", 100.0)], rules(Same, Same, 0)),
+            key: "romanosky",
+            name: "Romanosky",
+            group: "Cover more numbers",
+            how: "Bet three chips on each of two dozens and one chip on each of two corners.",
+            example: "Eight $3 chips: 32 numbers win $3, the other 5 lose $24.",
+            verdict: "Wins 86% of spins, one chip at a time. A single miss takes back eight wins.",
+            strategy: make(vec![leg("dozen1", 37.5), leg("dozen2", 37.5), leg("n25-26-28-29", 12.5), leg("n32-33-35-36", 12.5)], rules(Same, Same, 0)),
+        },
+        Builtin {
+            key: "voisins",
+            name: "Neighbours of zero",
+            group: "French wheel bets",
+            how: "Cover the 17 pockets around zero with nine chips. Croupiers call it voisins du zéro.",
+            example: "Nine $2 chips: 0, 2 and 3 win $30, and the other 14 numbers win $18.",
+            verdict: "One bet on almost half the wheel. European tables only, because it uses 0, 2 and 3 together.",
+            strategy: make([("n0-2-3", 2.0), ("n4-7", 1.0), ("n12-15", 1.0), ("n18-21", 1.0), ("n19-22", 1.0), ("n32-35", 1.0), ("n25-26-28-29", 2.0)].map(|(cover, chips)| leg(cover, chips * 100.0 / 9.0)).to_vec(), rules(Same, Same, 0)),
+        },
+        Builtin {
+            key: "tiers",
+            name: "Third of the wheel",
+            group: "French wheel bets",
+            how: "Cover the 12 pockets opposite zero with six splits. Croupiers call it tiers du cylindre.",
+            example: "Six $3 chips: any of the 12 numbers wins $36.",
+            verdict: "Pays 2 to 1 on a third of the wheel, exactly like a dozen, only the numbers sit together.",
+            strategy: make(["n5-8", "n10-11", "n13-16", "n23-24", "n27-30", "n33-36"].map(|cover| leg(cover, 100.0 / 6.0)).to_vec(), rules(Same, Same, 0)),
+        },
+        Builtin {
+            key: "orphelins",
+            name: "Orphans",
+            group: "French wheel bets",
+            how: "Cover the 8 pockets the other two wheel bets leave out, with five chips. Croupiers call it orphelins.",
+            example: "Five $4 chips: 1 wins $124, 17 wins $124, the other six win $52.",
+            verdict: "Wins about one spin in five and pays well when it does.",
+            strategy: make(["n1", "n6-9", "n14-17", "n17-20", "n31-34"].map(|cover| leg(cover, 20.0)).to_vec(), rules(Same, Same, 0)),
         },
     ]
 }
@@ -648,7 +781,7 @@ mod tests {
             .iter()
             .map(|&won| {
                 let x = p.stake();
-                p.advance(won, x);
+                p.advance(if won { x } else { -x }, x);
                 (x * 100.0).round() / 100.0
             })
             .collect()
@@ -691,6 +824,10 @@ mod tests {
         assert_eq!(stakes("fibonacci", &run), [1., 1., 2., 3., 1., 1., 1.]);
         assert_eq!(stakes("labouchere", &run), [1., 1.2, 1.4, 1.6, 1.6, 1.6, 2.2]);
         assert_eq!(stakes("paroli", &[true, true, true, true, false]), [1., 2., 4., 1., 2.]);
+        assert_eq!(stakes("steps", &[true, true, false, true, true, true, true, true]), [1., 3., 2., 1., 3., 2., 6., 1.]);
+        assert_eq!(stakes("contra", &[true, true, false, false, false]), [1., 2., 3., 2., 1.]);
+        // Four losses, then wins of 1 and 2, then 2 is enough to finish one ahead.
+        assert_eq!(stakes("oscar", &[false, false, false, false, true, true, true, false]), [1., 1., 1., 1., 1., 2., 2., 1.]);
     }
 
     #[test]
@@ -788,6 +925,18 @@ mod tests {
         let mut s = get("flat");
         s.legs[0].cover = "n0-1-2-3".into();
         assert!(s.check_wheel(Wheel::European).is_ok() && s.check_wheel(Wheel::American).is_err());
+    }
+
+    #[test]
+    fn systems_that_cover_the_table_win_on_the_right_numbers() {
+        for (key, wins) in [("dozens", 24), ("column", 26), ("bond", 25), ("romanosky", 32), ("voisins", 17), ("tiers", 12), ("orphelins", 8)] {
+            let pay = payouts(&get(key).legs, Wheel::European);
+            assert_eq!(pay.iter().filter(|&&p| p > 0.0).count(), wins, "{key}");
+            assert!((edge(key, Wheel::European) - 1.0 / 37.0).abs() < 1e-9, "{key}");
+        }
+        // An American table has no 0, 2, 3 bet, so that system is left out of its comparison.
+        let r = simulate(&get("flat"), &Settings { wheel: Wheel::American, ..Settings::default() }, 5);
+        assert!(r.compare.iter().all(|c| c.key != "voisins") && r.compare.len() == builtins().len() - 1);
     }
 
     #[test]

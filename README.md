@@ -75,6 +75,7 @@ Before opening sign-ups to the public, add rate limiting by IP address at the pr
 - `server/src/auth.rs`: accounts and sessions
 - `server/src/api.rs`: simulation, saved strategies, public library
 - `web/src/Practice.tsx`: the practice table and coach
+- `web/src/Strategies.tsx`: the strategy picker
 - `web/src/table.ts`: every split, street, corner and six line
 - `web/src/money.tsx`: starting amount and the bets that suit it
 - `web/src/Lab.tsx`: strategy builder
@@ -85,7 +86,7 @@ Before opening sign-ups to the public, add rate limiting by IP address at the pr
 | Route | Purpose |
 | --- | --- |
 | `POST /api/signup`, `/api/login`, `/api/logout`; `GET /api/me` | Accounts |
-| `GET /api/builtins` | The eight classic systems |
+| `GET /api/builtins` | The 17 ready-made strategies |
 | `POST /api/simulate` | Run a strategy: `{ strategy, settings }` |
 | `POST /api/sizes` | Compare opening bets: `{ strategy, settings, openings }` |
 | `POST /api/run` | Follow a strategy through many spins: `{ strategy, settings, pockets, from }` |

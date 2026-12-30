@@ -6,6 +6,7 @@ import { Picker } from './Picker'
 import { Practice } from './Practice'
 import { Quiz } from './Quiz'
 import { Compare, Outcome } from './Results'
+import { Strategies } from './Strategies'
 import { go, Link, useUrl } from './router'
 
 const BETS: [string, number, number][] = [
@@ -39,8 +40,8 @@ export function Home({ play }: { play: string | null }) {
       const classics = await getBuiltins()
       const run = (wheel: string) => api<Report>('/simulate', 'POST', { strategy: classics[0].strategy, settings: { ...STANDARD, ...plan(cash), wheel } }, stop.signal)
       const [eu, us] = await Promise.all([run('european'), run('american')])
-      const at = (r: Report, key: string) => r.compare.find(c => c.key === key)!.stats
-      setList(classics.map(b => ({ ...b, wheels: [{ key: 'european', name: 'European, 0', stats: at(eu, b.key) }, { key: 'american', name: 'American, 0 and 00', stats: at(us, b.key) }] })))
+      const at = (r: Report, key: string) => r.compare.find(c => c.key === key)?.stats
+      setList(classics.map(b => ({ ...b, wheels: [['european', 'European, 0', at(eu, b.key)], ['american', 'American, 0 and 00', at(us, b.key)]].flatMap(([key, name, stats]) => (stats ? [{ key, name, stats } as Compared] : [])) })))
     }
     load().then(() => setError(''), e => !stop.signal.aborted && setError(message(e)))
     return () => stop.abort()
@@ -71,8 +72,9 @@ export function Home({ play }: { play: string | null }) {
         {list && shown ? <>
           <div className="system mt-5 grid items-center gap-x-16 gap-y-6 rounded-3xl bg-mist p-5 sm:p-10 md:grid-cols-2">
             <div>
-              <select className="pick" aria-label="System" value={key} onChange={e => setKey(e.target.value)}>{list.map(b => <option key={b.key} value={b.key}>{b.name}</option>)}</select>
+              <Strategies list={list} value={key} label={shown.name} pick={k => { setKey(k); if (!list.find(b => b.key === k)!.wheels.some(w => w.key === wheel)) setWheel('european') }} />
               <p>{shown.how}</p>
+              <p><b>For example:</b> {shown.example}</p>
               <p className="text-soft">{shown.verdict}</p>
               <div className="flex flex-wrap gap-2.5"><Link className="btn go" to={'/?play=' + shown.key}>Play it with a coach</Link><Link className="btn" to={'/lab?from=' + shown.key}>Change it and test it</Link></div>
             </div>

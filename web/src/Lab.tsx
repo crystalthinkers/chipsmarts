@@ -1,8 +1,8 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { api, COVERS, coverText, getBuiltins, message, moveText, pct, STANDARD, STATIC, type Builtin, type Draft, type Progression, type Report, type Saved, type Settings, type Step, type Strategy, type User } from './api'
 import { getMoney, plan } from './money'
-import { Picker } from './Picker'
 import { Results } from './Results'
+import { Strategies } from './Strategies'
 import { canon } from './table'
 import { go, Link } from './router'
 import { readShare, shareUrl } from './share'
@@ -72,12 +72,12 @@ function StepField({ label, value, set, sign }: { label: string; value: Step; se
   )
 }
 
-function Line({ line, set }: { line: number[]; set: (l: number[]) => void }) {
+function Line({ label = 'Your line', line, set }: { label?: string; line: number[]; set: (l: number[]) => void }) {
   const [text, setText] = useState(line.join(', '))
   const parse = (t: string) => t.split(/[\s,]+/).filter(Boolean).map(Number)
   const ok = (l: number[]) => l.length > 0 && l.length <= 20 && l.every(n => n >= 0.1 && n <= 100)
   return (
-    <label>Your line
+    <label>{label}
       <input value={text} aria-invalid={!ok(parse(text))} onChange={e => { setText(e.target.value); const l = parse(e.target.value); if (ok(l)) set(l) }} />
       {!ok(parse(text)) && <small>Up to 20 numbers with commas between them, such as 1, 2, 3, 4</small>}
     </label>
@@ -99,7 +99,7 @@ function Rules({ s, american, open, set, limit, setLimit }: { s: Strategy; ameri
         {s.legs.map((l, i) => (
           <div className="grid grid-cols-[minmax(0,1fr)_84px_auto] items-end gap-2.5" key={i}>
             <Covers label={i ? 'And on' : 'Bet on'} value={canon(l.cover)} set={cover => leg(i, { cover })} american={american} />
-            <Num label="Share (%)" value={l.share} set={share => leg(i, { share })} min={0.1} max={100} />
+            <Num label="Share (%)" value={Math.round(l.share * 100) / 100} set={share => leg(i, { share })} min={0.1} max={100} />
             {s.legs.length > 1 && <button type="button" aria-label={'Remove bet ' + (i + 1)} onClick={() => set({ ...s, legs: s.legs.filter((_, j) => j !== i) })}>Remove</button>}
           </div>
         ))}
@@ -117,8 +117,8 @@ function Rules({ s, american, open, set, limit, setLimit }: { s: Strategy; ameri
       </Group>
       <Group title="After each spin" now={moveText(s)} open={open}>
         <Pick label="Progression" value={p.type} set={type => prog(
-          type === 'rules' ? { type, onLoss: { op: 'same' }, onWin: { op: 'same' }, resetAfterWins: 0, resetAfterLosses: 0 } : type === 'labouchere' ? { type, line: [1, 2, 3, 4] } : { type })}
-          options={[['rules', 'My own rules'], ['fibonacci', 'Fibonacci steps'], ['labouchere', 'Labouchère line']]} />
+          type === 'rules' ? { type, onLoss: { op: 'same' }, onWin: { op: 'same' }, resetAfterWins: 0, resetAfterLosses: 0 } : type === 'labouchere' ? { type, line: [1, 2, 3, 4] } : type === 'sequence' ? { type, steps: [1, 3, 2, 6] } : { type })}
+          options={[['rules', 'My own rules'], ['fibonacci', 'Fibonacci steps'], ['labouchere', 'Labouchère line'], ['sequence', 'Steps after each win'], ['grind', "Oscar's Grind"]]} />
         {p.type === 'rules' && <>
           <StepField label="After a loss" value={p.onLoss} set={onLoss => prog({ ...p, onLoss })} sign={1} />
           <StepField label="After a win" value={p.onWin} set={onWin => prog({ ...p, onWin })} sign={-1} />
@@ -129,6 +129,7 @@ function Rules({ s, american, open, set, limit, setLimit }: { s: Strategy; ameri
           <p className="text-[15px] text-soft">Resets count wins or losses in a row. 0 means never. The bet never drops below your opening bet.</p>
         </>}
         {p.type === 'labouchere' && <Line line={p.line} set={line => prog({ type: 'labouchere', line })} />}
+        {p.type === 'sequence' && <Line label="Your steps, in opening bets" line={p.steps} set={steps => prog({ type: 'sequence', steps })} />}
       </Group>
       <Group title="When to stop" now={[s.stopWinPct && `up ${s.stopWinPct}%`, s.stopLossPct && `down ${s.stopLossPct}%`].filter(Boolean).join(' or ') || 'Play every spin'}>
         <div className="grid grid-cols-2 items-end gap-3">
@@ -307,10 +308,10 @@ export function Lab({ user, id, from, share }: { user: User | null | undefined; 
         ? <>By <Link to={'/u/' + saved.author}>{saved.author}</Link>. {own ? (saved.published ? 'Published.' : 'Private.') : 'Change anything you like, then save your own copy.'}</>
         : 'Pick a system, then change the money, the bet or the rules.'}</p>
       {(saved ? !own && saved.notes : share && draft.notes) && <p className="mt-3.5 whitespace-pre-wrap">{draft.notes}</p>}
-      {!saved && !share && <Picker list={classics} value={base?.key} pick={start} extra={untouched ? undefined : 'Your rules'} />}
+      {!saved && !share && <div className="mt-5"><Strategies list={classics} value={untouched ? base!.key : 'own'} label={untouched ? base!.name : 'Your rules'} pick={k => start(classics.find(b => b.key === k)!)} /></div>}
       <div className="mt-5 grid items-start gap-8 min-[901px]:grid-cols-[380px_minmax(0,1fr)] xl:gap-14">
         <form onSubmit={e => { e.preventDefault(); setRun(run + 1) }}>
-          {untouched && <div className="text-[17px]"><p>{base!.how}</p></div>}
+          {untouched && <div className="text-[17px]"><p>{base!.how}</p><p className="mt-1.5 text-soft">For example: {base!.example}</p></div>}
           <Night d={draft} set={edit} />
           <button type="button" className="go" disabled={!!error} onClick={play}>Play it with a coach</button>
           <h2 className="mt-2.5 text-xl">Change the rules</h2>
