@@ -86,6 +86,11 @@ dl{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 
 nav .logo{font-weight:800}
 .white .choice [aria-pressed=true]{background:var(--color-ink);border-color:var(--color-ink);color:#fff}
+/* Dragging chips */
+.values .chip,.controls .chip,.felt em:not(.ghost),.extras em:not(.ghost){touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}em.ghost{pointer-events:none}
+.felt .over,.extras .over{box-shadow:inset 0 0 0 4px #fff;filter:brightness(1.35);z-index:3}em.lifted{opacity:.3}
+.flying{position:fixed;left:-27px;top:-27px;z-index:50;pointer-events:none;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-weight:800;border:5px dashed #fff;box-shadow:0 14px 18px #0007}.flying:not(.chip){background:var(--color-gold);color:var(--color-ink)}.flying.leaving:not(.chip){background:var(--color-chip);color:#fff}
+.off{position:absolute;right:-17px;top:-15px;width:28px;height:28px;cursor:pointer}.off::before{content:'×';position:absolute;inset:5px;border-radius:50%;background:#fff;color:#8c0f21;font:800 16px/17px "Figtree Variable";text-align:center;box-shadow:0 1px 3px #0009}.off:hover::before{background:var(--color-chip);color:#fff}
 /* Coach */
 .chance{display:flex;align-items:center;gap:8px;margin-left:auto;color:#fff;font-size:15px}.chance b{font-size:21px;color:var(--color-gold)}
 .chance i{width:26px;height:26px;border-radius:50%;background:conic-gradient(var(--color-gold) var(--p),#ffffff33 0);border:2px solid #fff}

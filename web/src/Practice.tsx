@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Press } from 'react'
 import { api, coverText, getBuiltins, message, moveText, pct, STANDARD, usd, type Advice, type Builtin, type Draft, type Report, type Saved, type Settings } from './api'
 import { PLAY } from './Lab'
 import { Picker } from './Picker'
@@ -94,6 +94,10 @@ export function Practice({ play }: { play: string | null }) {
   const [error, setError] = useState('')
   const timer = useRef(0)
   const top = useRef<HTMLDivElement>(null)
+  const [drag, setDrag] = useState<{ amount: number; from?: string; over?: string }>()
+  const ghost = useRef<HTMLDivElement>(null)
+  const dragged = useRef(false)
+  const stopDrag = useRef(() => {})
 
   const fresh = (next: Chip[]) => {
     clearTimeout(timer.current)
@@ -111,7 +115,7 @@ export function Practice({ play }: { play: string | null }) {
 
   useEffect(() => {
     api<Saved[]>('/strategies').then(setSaved, () => {}) // Signed-out visitors have none.
-    return () => clearTimeout(timer.current)
+    return () => { clearTimeout(timer.current); stopDrag.current() }
   }, [])
 
   useEffect(() => {
@@ -179,11 +183,77 @@ export function Practice({ play }: { play: string | null }) {
     if (auto && ready && !ready.done && !spinning) setChips(orders)
   }, [auto, ready, spinning])
 
-  const place = (id: string) => {
+  const place = (id: string, amount = value) => {
     if (spinning || review) return
     setFocus(id)
     if (!lesson) setResult(undefined)
-    if (value <= balance) setChips([...chips, { id, amount: value }])
+    if (amount <= balance) setChips([...chips, { id, amount }])
+  }
+  const clear = (id: string) => {
+    if (!spinning) setChips(chips.filter(c => c.id !== id))
+  }
+  /** Takes back the newest chip on one spot. */
+  const takeOne = (id: string) => {
+    const i = chips.findLastIndex(c => c.id === id)
+    if (!spinning && i >= 0) setChips(chips.filter((_, j) => j !== i))
+  }
+  const drop = (to: string | undefined, amount: number, from?: string) => {
+    if (!from) return void (to && place(to, amount))
+    if (!to) clear(from)
+    else if (to !== from) { setChips(chips.map(c => (c.id === from ? { ...c, id: to } : c))); setFocus(to) }
+  }
+  const dropRef = useRef(drop)
+  dropRef.current = drop
+
+  /** Starts dragging a chip from the tray, or the chips on a spot. A press that doesn't move stays a tap. */
+  const grab = (e: Press<HTMLElement>, amount: number, from?: string) => {
+    if (spinning || review || e.button || (!from && amount > balance)) return
+    const x0 = e.clientX, y0 = e.clientY, id = e.pointerId
+    let x = x0, y = y0, moving = false, over: string | undefined, frame = 0
+    const look = () => {
+      if (ghost.current) ghost.current.style.transform = `translate(${x}px, ${y}px)`
+      const next = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-spot]')?.dataset.spot
+      if (next !== over) {
+        over = next
+        setDrag({ amount, from, over })
+        if (over) setFocus(over)
+      }
+    }
+    // Near the top or bottom of the screen, scroll so that every spot can be reached.
+    const scroll = () => {
+      const by = y < 70 ? -9 : y > innerHeight - 70 && y > y0 ? 9 : 0
+      if (by) { scrollBy(0, by); look() }
+      frame = requestAnimationFrame(scroll)
+    }
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== id) return
+      x = e.clientX
+      y = e.clientY
+      if (!moving && Math.hypot(x - x0, y - y0) > 6) {
+        moving = dragged.current = true
+        setDrag({ amount, from })
+        frame = requestAnimationFrame(scroll)
+      }
+      if (moving) look()
+    }
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== id) return
+      stop()
+      if (moving && e.type === 'pointerup') dropRef.current(over, amount, from)
+    }
+    const stop = () => {
+      cancelAnimationFrame(frame)
+      removeEventListener('pointermove', move)
+      removeEventListener('pointerup', end)
+      removeEventListener('pointercancel', end)
+      setDrag(undefined)
+      // The browser sends a click after a drag ends on the same spot. Ignore that one.
+      setTimeout(() => { dragged.current = false })
+    }
+    stopDrag.current = stop
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', end)
+    addEventListener('pointercancel', end)
   }
   const spin = () => {
     if (spinning || !chips.length || !matches) return
@@ -223,10 +293,14 @@ export function Practice({ play }: { play: string | null }) {
     const hot = !lesson && result && !chips.length ? s.covers.includes(result.pocket)
       : (!lesson || (focus && !review)) && s.covers.every(n => seen.covers.includes(n)) && s.covers.length <= seen.covers.length
     return (
-      <button key={s.id} type="button" className={`${s.kind} ${asked ? 'target' : hot ? 'hot' : ''}`} style={s.place}
-        aria-label={`${s.name}, pays ${s.pays} to 1${total ? `, ${money(total)} bet` : ''}${asked ? `, the coach asks for ${money(want)}` : ''}`}
-        onClick={() => place(s.id)} onMouseEnter={() => !spinning && setFocus(s.id)} onFocus={() => !spinning && setFocus(s.id)}>
-        {s.label}{total ? <em className={total > 999 ? 'long' : ''}>{total}</em> : asked && <em className={'ghost ' + (want > 999 ? 'long' : '')}>{want}</em>}
+      <button key={s.id} type="button" data-spot={s.id} className={`${s.kind} ${drag?.over === s.id ? 'over' : ''} ${asked ? 'target' : hot ? 'hot' : ''}`} style={s.place}
+        aria-label={`${s.name}, pays ${s.pays} to 1${total ? `, ${money(total)} bet` : ''}${asked ? `, the coach asks for ${money(want)}` : ''}${total ? '. Press Delete to remove' : ''}`}
+        onClick={() => !dragged.current && place(s.id)}
+        onContextMenu={e => { if (total) { e.preventDefault(); takeOne(s.id) } }}
+        onKeyDown={e => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); clear(s.id) } }}
+        onMouseEnter={() => !spinning && !drag && setFocus(s.id)} onFocus={() => !spinning && setFocus(s.id)}>
+        {s.label}{total ? <em className={`${total > 999 ? 'long' : ''} ${drag?.from === s.id ? 'lifted' : ''}`} onPointerDown={e => grab(e, total, s.id)}>{total}
+          {!spinning && <span className="off" title="Remove" onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); clear(s.id) }} />}</em> : asked && <em className={'ghost ' + (want > 999 ? 'long' : '')}>{want}</em>}
       </button>
     )
   }
@@ -268,13 +342,14 @@ export function Practice({ play }: { play: string | null }) {
               {spinning ? <><b>No more bets.</b> The ball is rolling.</>
                 : !ready ? 'Working out your next bet…'
                 : <>
-                  {outcome} {!rounds.length && <span className="block text-soft">{lesson.how}{odds && ` Finishes ahead ${pct(odds.short)} of the time after ${LESSON_SPINS} spins, ${pct(odds.long)} after 200.`}</span>}
+                  {outcome} {!rounds.length && <span className="block text-soft">{lesson.how}{/* Keeps its space while loading, so the table never jumps. */}<span className={odds ? '' : 'invisible'}> Finishes ahead {odds ? pct(odds.short) : '00%'} of the time after {LESSON_SPINS} spins, {odds ? pct(odds.long) : '00%'} after 200.</span></span>}
                   <b>Spin {ready.spin}{ready.spin <= LESSON_SPINS && ` of ${LESSON_SPINS}`}: put {orders.map(say).join(', ')}.</b> {over ? `That's more than the strategy bets on ${byId.get(over[0])?.name.toLowerCase()}. Undo to fix it.` : ready.why}
                 </>}
             </div>
           ) : (
             <p className="tip" aria-live="polite">
-              {!focus && !result && !spinning ? <><b>Pick a chip, tap the table, then spin.</b> Or choose a strategy above and a coach will guide you.</>
+              {drag?.from && !drag.over ? <><b>Let go to remove this chip.</b></>
+                : !focus && !result && !spinning ? <><b>Drag chips onto the table or tap a spot, then spin.</b> Use × to take a chip back.</>
                 : spinning ? <><b>No more bets.</b> The ball is rolling.</>
                 : result ? <>{outcome} Place new chips or repeat your last bet.</>
                 : chips.length > 1 && focus === chips[chips.length - 1].id ? <><b>{money(staked)} on the table</b> covers {covered.size} of {pockets} pockets, so {((covered.size / pockets) * 100).toFixed(1)}% of spins pay you something.</>
@@ -298,13 +373,14 @@ export function Practice({ play }: { play: string | null }) {
           </div>
           <div className="controls mt-0.5 flex flex-wrap items-center gap-2.5">
             <div className="mr-1.5 flex gap-2 max-sm:w-full" role="group" aria-label="Chip value">
-              {VALUES.map(v => <button key={v} className={'chip v' + v} aria-pressed={v === value} aria-label={`$${v} chip`} onClick={() => setValue(v)}>{v}</button>)}
+              {VALUES.map(v => <button key={v} className={'chip v' + v} aria-pressed={v === value} aria-label={`$${v} chip`} onPointerDown={e => { setValue(v); grab(e, v) }} onClick={() => setValue(v)}>{v}</button>)}
             </div>
             <button className="go spin" disabled={spinning || !chips.length || !matches || review} onClick={spin}>{spinning ? 'Spinning' : 'Spin'}</button>
             <button disabled={spinning || !chips.length} onClick={() => setChips(chips.slice(0, -1))}>Undo</button>
             <button disabled={spinning || !chips.length} onClick={() => setChips([])}>Clear</button>
             {!lesson && <button disabled={spinning || !last.length || !!chips.length || lastTotal > balance} onClick={() => { setChips(last); setResult(undefined) }}>Repeat bet</button>}
           </div>
+          {drag && <div ref={ghost} className={`flying ${drag.from ? '' : 'chip v' + drag.amount} ${drag.from && !drag.over ? 'leaving' : ''}`} aria-hidden="true">{drag.amount}</div>}
           <dl>
             <div><dt>Play money</dt><dd>{money(balance)}</dd></div>
             <div><dt>On the table</dt><dd>{money(staked)}</dd></div>
