@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { api, getBuiltins, message, STANDARD, usd, type BetSize, type Builtin, type Compared, type Report } from './api'
-import { Money, plan, round, setMoney, useMoney } from './money'
+import { plan, round, useMoney } from './money'
 import { Picker } from './Picker'
 import { Practice } from './Practice'
 import { Quiz } from './Quiz'
 import { Compare, Outcome } from './Results'
 import { Link } from './router'
+import { StartWith } from './wallet'
 
 const BETS: [string, number, number][] = [
   ['Red, black, odd, even, low or high', 18, 1],
@@ -57,7 +58,7 @@ export function Home({ play }: { play: string | null }) {
       <section className="band white">
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
           <h2>Do the famous systems work?</h2>
-          <Money id="cash-systems" value={cash} set={setMoney} />
+          <StartWith id="cash-systems" />
         </div>
         <p className="mt-3 text-lg text-soft">We played each one for 2,000 sessions of 200 spins, starting with {usd(cash)} and opening at {usd(own.openingBet)}. Each chip below is one session in a hundred.</p>
         {error && <p className="rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}

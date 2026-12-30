@@ -48,13 +48,26 @@ function Covers({ label, value, set, american }: { label: string; value: string;
   )
 }
 
+/** A rule in plain words. The engine stores a decrease as a negative change. */
 function StepField({ label, value, set, sign }: { label: string; value: Step; set: (s: Step) => void; sign: number }) {
+  type Kind = 'same' | 'reset' | 'percent+' | 'percent-' | 'units+' | 'units-'
+  const down = 'by' in value && value.by < 0
+  const [kind, setKind] = useState<Kind>('by' in value ? `${value.op}${down ? '-' : '+'}` : value.op)
+  const pick = (k: Kind) => {
+    setKind(k)
+    if (k === 'same' || k === 'reset') return set({ op: k })
+    const op = k.slice(0, -1) as 'percent' | 'units', by = op === 'percent' ? (sign > 0 ? 100 : 50) : 1
+    set({ op, by: k.endsWith('-') ? -by : by })
+  }
+  const flip = kind.endsWith('-') ? -1 : 1
   return (
-    <div className="grid grid-cols-2 items-end gap-3">
-      <Pick label={label} value={value.op} set={op => set(op === 'percent' ? { op, by: sign > 0 ? 100 : -50 } : op === 'units' ? { op, by: sign } : { op })}
-        options={[['same', 'Keep same bet'], ['reset', 'Reset to opening'], ['percent', 'Change by %'], ['units', 'Change by units']]} />
-      {value.op === 'percent' && <Num label="Change (%)" value={value.by} set={by => set({ op: 'percent', by })} min={-95} max={900} />}
-      {value.op === 'units' && <Num label="Units (opening bets)" value={value.by} set={by => set({ op: 'units', by })} min={-100} max={100} />}
+    <div className="grid gap-2">
+      <Pick label={label} value={kind} set={pick} options={[
+        ['same', 'Keep the same bet'], ['reset', 'Go back to the opening bet'],
+        ['percent+', 'Increase by a percentage'], ['percent-', 'Decrease by a percentage'],
+        ['units+', 'Increase by opening bets'], ['units-', 'Decrease by opening bets']]} />
+      {value.op === 'percent' && <Num label={flip > 0 ? 'Increase (%)' : 'Decrease (%)'} value={Math.abs(value.by)} set={by => set({ op: 'percent', by: by * flip })} min={0} max={flip > 0 ? 900 : 95} />}
+      {value.op === 'units' && <Num label="Opening bets" value={Math.abs(value.by)} set={by => set({ op: 'units', by: by * flip })} min={0} max={100} />}
     </div>
   )
 }

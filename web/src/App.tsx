@@ -6,6 +6,7 @@ import { Lab } from './Lab'
 import { Logo } from './Logo'
 import { Community, Mine } from './Library'
 import { Link, go, useUrl } from './router'
+import { WalletButton } from './wallet'
 
 const Missing = () => <section className="band"><h1>Page not found</h1><p className="mt-3 text-lg text-soft"><Link to="/">Go to the home page</Link></p></section>
 
@@ -51,6 +52,7 @@ export function App() {
           {user && <Link to="/mine" aria-current={here === '/mine' ? 'page' : undefined}>Saved</Link>}
           {STATIC ? null : user ? <button className="text" onClick={signOut}>Sign out {user.username}</button> : <Link to="/account">Sign in</Link>}
         </div>
+        <WalletButton />
       </nav>
       <main>{view}</main>
       <div className="tabs">

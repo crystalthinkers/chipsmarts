@@ -1,0 +1,132 @@
+import { useRef, useState, useSyncExternalStore } from 'react'
+
+export type Game = 'roulette' | 'blackjack'
+type Score = { rounds: number; net: number }
+export type Wallet = { start: number; balance: number; rounds: number; points: number[]; high: number; low: number; games: Record<Game, Score> }
+
+const KEY = 'chipsmarts-wallet'
+export const LEAST = 20, MOST = 1_000_000
+const PRESETS = [50, 100, 200, 500, 1000, 2000, 5000, 10000]
+const valid = (n: number) => Number.isInteger(n) && n >= LEAST && n <= MOST
+const cents = (n: number) => Math.round(n * 100) / 100
+const open = (start: number): Wallet => ({ start, balance: start, rounds: 0, points: [start], high: start, low: start, games: { roulette: { rounds: 0, net: 0 }, blackjack: { rounds: 0, net: 0 } } })
+
+function restore(): Wallet {
+  try {
+    const w = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Wallet | null
+    const good = w && valid(w.start) && [w.balance, w.high, w.low, w.rounds].every(n => Number.isFinite(n) && n >= 0) && Array.isArray(w.points) && w.points.every(Number.isFinite)
+      && (['roulette', 'blackjack'] as const).every(g => Number.isFinite(w.games?.[g]?.net) && Number.isFinite(w.games[g].rounds))
+    if (good) return w
+  } catch { /* storage is optional */ }
+  return open(1000)
+}
+let wallet = restore()
+const listeners = new Set<() => void>()
+function save(next: Wallet) {
+  wallet = next
+  try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* storage is optional */ }
+  listeners.forEach(f => f())
+}
+
+/** The session wallet: play money shared by every game and remembered in this browser. */
+export const getWallet = () => wallet
+export const useWallet = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f) }, getWallet)
+export const newSession = (start: number) => { if (valid(start)) save(open(start)) }
+/** Records one finished round. */
+export function settle(game: Game, net: number) {
+  const balance = Math.max(0, cents(wallet.balance + net)), g = wallet.games[game]
+  // Long sessions keep every other point, so the line stays small.
+  const points = [...wallet.points, balance]
+  save({
+    ...wallet, balance, rounds: wallet.rounds + 1, high: Math.max(wallet.high, balance), low: Math.min(wallet.low, balance),
+    points: points.length > 240 ? points.filter((_, i) => i % 2 === 0 || i === points.length - 1) : points,
+    games: { ...wallet.games, [game]: { rounds: g.rounds + 1, net: cents(g.net + net) } },
+  })
+}
+
+export const money = (n: number) => '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(cents(n)) ? 0 : 2, maximumFractionDigits: 2 })
+export const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + money(n)
+
+/** Picks a starting amount. Choosing one opens a new session. */
+export function StartWith({ id, label = 'Start with' }: { id: string; label?: string }) {
+  const { start } = useWallet()
+  const [typing, setTyping] = useState(false)
+  const [text, setText] = useState('')
+  const ok = valid(Number(text))
+  return (
+    <div className="money">
+      <label htmlFor={id}>{label}</label>
+      {typing ? (
+        <form onSubmit={e => { e.preventDefault(); if (ok) { newSession(Number(text)); setTyping(false) } }}>
+          <span>$</span>
+          <input id={id} type="number" inputMode="numeric" min={LEAST} max={MOST} step={1} autoFocus value={text} aria-invalid={text !== '' && !ok} placeholder="750"
+            title={`A whole amount from $${LEAST} to $${MOST.toLocaleString('en-US')}`} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Escape' && setTyping(false)} />
+          <button disabled={!ok}>Set</button>
+        </form>
+      ) : (
+        <select id={id} value={start} onChange={e => { if (e.target.value === 'other') { setText(''); setTyping(true) } else newSession(Number(e.target.value)) }}>
+          {[...new Set([...PRESETS, start])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{money(n)}</option>)}
+          <option value="other">Other amount</option>
+        </select>
+      )}
+    </div>
+  )
+}
+
+function Line({ points, start }: { points: number[]; start: number }) {
+  const w = 400, h = 130, top = Math.max(...points, start) * 1.08, low = Math.min(...points, start) * 0.92, span = top - low || 1
+  const x = (i: number) => (points.length < 2 ? 0 : (i / (points.length - 1)) * (w - 12)) + 6, y = (v: number) => h - ((v - low) / span) * h
+  const last = points[points.length - 1], tone = last < start ? 'var(--color-chip)' : 'var(--color-win)'
+  return (
+    <svg className="w-full" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Your wallet over this session">
+      <path d={`M0 ${y(start)}H${w}`} stroke="#a9afd6" strokeWidth="1.5" strokeDasharray="5 5" />
+      <path d={'M' + points.map((v, i) => x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join('L')} fill="none" stroke={tone} strokeWidth="3" strokeLinejoin="round" />
+      <circle cx={x(points.length - 1)} cy={y(last)} r="6" fill={tone} />
+    </svg>
+  )
+}
+
+/** The wallet in the header, and the session behind it. */
+export function WalletButton() {
+  const w = useWallet(), box = useRef<HTMLDialogElement>(null)
+  const net = cents(w.balance - w.start), change = Math.round((net / w.start) * 100)
+  const tone = net > 0 ? 'up' : net < 0 ? 'down' : ''
+  return (
+    <>
+      <button type="button" className="wallet" onClick={() => box.current?.showModal()} aria-label={`Wallet: ${money(w.balance)}, ${net < 0 ? 'down' : 'up'} ${money(net)} this session`}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.500 5H17v3M4 7.500V17a2.500 2.500 0 0 0 2.500 2.500H20V8H4.500M20 11.500h-4a2 2 0 0 0 0 4.500h4" /></svg>
+        <b>{money(w.balance)}</b>{net !== 0 && <span className={tone}>{signed(net)}</span>}
+      </button>
+      <dialog ref={box} aria-labelledby="wallet-title" onClick={e => e.target === e.currentTarget && e.currentTarget.close()}>
+        <div className="sheet">
+          <header><h2 id="wallet-title" className="text-[27px]">Your wallet</h2><button type="button" className="go" onClick={() => box.current?.close()}>Done</button></header>
+          <p className="text-[17px]">You started with {money(w.start)} and have</p>
+          <p className="sum">{money(w.balance)} <span className={tone}>{net ? `${signed(net)} (${change > 0 ? '+' : ''}${change}%)` : 'level'}</span></p>
+          {w.rounds > 0 ? <Line points={w.points} start={w.start} /> : <p className="text-soft">Play a round and your wallet's ups and downs will show here.</p>}
+          <div className="grid grid-cols-3 gap-3 text-[15px] text-soft">
+            <div><b className="block text-[20px] text-ink">{money(w.high)}</b>highest</div><div><b className="block text-[20px] text-ink">{money(w.low)}</b>lowest</div><div><b className="block text-[20px] text-ink">{w.rounds}</b>{w.rounds === 1 ? 'round' : 'rounds'}</div>
+          </div>
+          {(['roulette', 'blackjack'] as const).filter(g => w.games[g].rounds).map(g => (
+            <div key={g} className="flex justify-between border-t border-rule pt-3"><span className="capitalize">{g}, {w.games[g].rounds} {w.games[g].rounds === 1 ? 'round' : 'rounds'}</span><b className={w.games[g].net > 0 ? 'up' : w.games[g].net < 0 ? 'down' : ''}>{signed(w.games[g].net)}</b></div>
+          ))}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
+            <StartWith id="wallet-start" label="New session with" />
+            <button type="button" onClick={() => newSession(w.start)}>Start over</button>
+          </div>
+        </div>
+      </dialog>
+    </>
+  )
+}
+
+/** Shown when the wallet can't cover the smallest bet. */
+export function Broke() {
+  const w = useWallet()
+  return (
+    <div className="lesson" role="status">
+      <h2 className="text-[26px]">That's the session</h2>
+      <p>{money(w.start)} lasted {w.rounds} {w.rounds === 1 ? 'round' : 'rounds'}, and the best you had was {money(w.high)}. Smaller bets would have made it last longer.</p>
+      <div className="flex flex-wrap items-center gap-3"><button className="go" onClick={() => newSession(w.start)}>Start again with {money(w.start)}</button><StartWith id="broke-start" label="or with" /></div>
+    </div>
+  )
+}
