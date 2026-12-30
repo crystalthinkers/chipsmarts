@@ -17,6 +17,8 @@ type Lesson = { own?: number; name: string; how: string; strategy: Draft['strate
 
 const LESSON_SPINS = 10
 const TIMES = [1, 10, 50, 100, 500]
+/** How far one press can grow or shrink every bet. */
+const FACTORS = [2, 3, 4, 5, 10]
 /** What happened over many spins in one go. */
 type Batch = { asked: number; played: number; net: number; won: number; top: number; high: number; low: number; points: number[]; start: number; done?: string }
 const nums = (f: (n: number) => boolean) => Array.from({ length: 36 }, (_, i) => i + 1).filter(f).map(String)
@@ -123,6 +125,7 @@ export function Practice({ play }: { play: string | null }) {
   const [odds, setOdds] = useState<{ short: number; long: number }>()
   const [times, setTimes] = useState(1)
   const [batch, setBatch] = useState<Batch>()
+  const [factor, setFactor] = useState(2)
   const [carryOn, setCarryOn] = useState(false)
   const [error, setError] = useState('')
   const timer = useRef(0)
@@ -239,10 +242,9 @@ export function Practice({ play }: { play: string | null }) {
     setFocus(id)
     setChips(amount < 1 ? chips.filter(c => c.id !== id) : [...chips.filter(c => c.id !== id), { id, amount }])
   }
-  const scale = (by: number) => {
-    const next = chips.map(c => ({ ...c, amount: Math.max(1, Math.floor(c.amount * by)) }))
-    if (next.reduce((a, c) => a + c.amount, 0) - staked <= balance) setChips(next)
-  }
+  /** Every bet on the table, grown or shrunk. Chips on one spot count together, so rounding to whole dollars happens once. */
+  const scaled = (by: number): Chip[] => [...placed].map(([id, n]) => ({ id, amount: Math.max(1, Math.round(n * by)) }))
+  const grown = scaled(factor), shrunk = scaled(1 / factor)
   const drop = (to: string | undefined, amount: number, from?: string) => {
     if (!from) return void (to && place(to, amount))
     if (!to) clear(from)
@@ -528,7 +530,12 @@ export function Practice({ play }: { play: string | null }) {
                 setChips(bet); setResult(undefined); setFocus(bet[0].id)
               }}>{name}</button>)}
             </>}
-            {prefs.scale && <><button disabled={spinning || !chips.length || staked > balance} onClick={() => scale(2)}>Double all</button><button disabled={spinning || !chips.length || chips.every(c => c.amount < 2)} onClick={() => scale(0.5)}>Halve all</button></>}
+            {prefs.resize && !lesson && <><i className="basis-full max-sm:hidden" /><div className="scale" role="group" aria-label="Change every bet">
+              <span>All bets</span>
+              <button disabled={spinning || !chips.length || same(sums(shrunk), placed)} aria-label={`Divide every bet by ${factor}`} onClick={() => setChips(shrunk)}>÷{factor}</button>
+              <button disabled={spinning || !chips.length || grown.reduce((a, c) => a + c.amount, 0) > wallet.balance} aria-label={`Multiply every bet by ${factor}`} onClick={() => setChips(grown)}>×{factor}</button>
+              <select aria-label="Multiply or divide by" title="Multiply or divide by" value={factor} onChange={e => setFactor(Number(e.target.value))}>{FACTORS.map(n => <option key={n} value={n}>by {n}</option>)}</select>
+            </div></>}
             {prefs.chance && bet.length > 0 && !review && <span className="chance" aria-live="polite"><i style={{ '--p': (wins / pockets) * 100 + '%' } as CSSProperties} /><b>{((wins / pockets) * 100).toFixed(1)}%</b> chance to profit</span>}
           </div>
           <div className="controls items-center max-sm:grid sm:mt-0.5 sm:flex sm:flex-wrap sm:gap-2.5">

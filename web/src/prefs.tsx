@@ -1,8 +1,8 @@
 import { useRef, useSyncExternalStore } from 'react'
 
-export type Prefs = { lines: boolean; outside: boolean; adjust: boolean; scale: boolean; quick: boolean; chance: boolean; stats: boolean; chips: number[] | null }
+export type Prefs = { lines: boolean; outside: boolean; adjust: boolean; resize: boolean; quick: boolean; chance: boolean; stats: boolean; chips: number[] | null }
 const KEY = 'chipsmarts-table'
-const DEFAULTS: Prefs = { lines: true, outside: true, adjust: true, scale: false, quick: true, chance: true, stats: true, chips: null }
+const DEFAULTS: Prefs = { lines: true, outside: true, adjust: true, resize: true, quick: true, chance: true, stats: true, chips: null }
 const CHIPS = [1, 2, 5, 10, 25, 50, 100, 500, 1000]
 const MOST_CHIPS = 6
 
@@ -32,7 +32,7 @@ const BETS: [keyof Prefs, string, string][] = [
 ]
 const TOOLS: [keyof Prefs, string, string][] = [
   ['adjust', 'Increase and decrease', 'Minus and plus buttons for the selected bet'],
-  ['scale', 'Double and halve', 'Change every bet on the table at once'],
+  ['resize', 'Change all bets', 'Multiply or divide every bet at once'],
   ['quick', 'Quick bets', 'Ready-made bets to try'],
   ['chance', 'Chances and payouts', 'What each result would pay, and how likely it is'],
   ['stats', 'Running totals', 'Play money, winnings and house edge'],
