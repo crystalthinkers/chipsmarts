@@ -61,7 +61,7 @@ footer{padding:28px max(5vw,16px,calc(50vw - 620px));background:var(--color-bran
 .choice [aria-pressed=true]{background:#fff;color:var(--color-ink);border-color:#fff}
 
 .tip{max-width:none;min-height:54px;display:flow-root;align-content:center;font-size:17px;line-height:1.4}.tip .won{color:var(--color-gold);font-size:21px}
-.tip i{font:800 17px/34px "Figtree Variable";width:40px;text-align:center;border-radius:6px;display:inline-block;margin-right:10px;border:1px solid #fff9}
+.tip i{font:800 16px/22px "Figtree Variable";width:36px;text-align:center;border-radius:6px;display:inline-block;margin-right:10px;border:1px solid #fff9}
 .felt{display:grid;grid-template-columns:42px repeat(12,minmax(0,1fr)) var(--end,54px);grid-template-rows:repeat(6,var(--row,22px)) var(--out,42px) var(--out,42px);border:2px solid #fff;border-radius:10px;overflow:hidden;background:linear-gradient(#16238f,#101a70);box-shadow:0 0 0 9px #8a4524,0 0 0 11px #e3b768,0 22px 34px -6px #0a1256;margin:11px}
 .felt button{grid-column:var(--c)/span var(--cs);grid-row:var(--r)/span var(--rs);border:1px solid #ffffff8c;border-radius:0;min-height:0;padding:0;position:relative;font-size:17px;font-weight:700;color:#fff;transition:filter .12s}.felt button:hover{filter:brightness(1.22)}
 .felt .wide,.felt button:not(.red):not(.black):not(.zero){font-size:15px;font-weight:600}
@@ -92,6 +92,11 @@ nav .logo{font-weight:800}
 .felt .tight{height:11px;border-radius:5px}
 .felt .line:hover::before,.felt .line:focus-visible::before,.felt .line.over::before{width:13px;height:13px;background:var(--color-gold);border:2px solid #fff}
 .felt .line.over{box-shadow:none}.felt .line:has(em){z-index:6}.felt .line em{inset:-4px;width:27px;height:27px;margin:auto;font-size:12px;line-height:21px}
+/* The winning number, and the bets it paid */
+.felt .winner.winner{background:var(--color-gold);color:var(--color-ink);box-shadow:inset 0 0 0 3px #fff;font-size:21px;font-weight:800;animation:won .5s ease-in-out 5 alternate}@keyframes won{to{filter:brightness(1.25);box-shadow:inset 0 0 0 6px #fff}}
+.felt .paid:not(.line):not(.winner){box-shadow:inset 0 0 0 4px var(--color-gold)}.felt .paid em:not(.ghost){box-shadow:0 0 0 3px #17b877,0 0 14px 5px #fff}
+.felt strong{position:absolute;z-index:3;left:50%;bottom:1px;transform:translateX(-50%);padding:0 6px;border-radius:99px;background:#0b6b45;color:#fff;border:1.5px solid #fff;font:800 12px/15px var(--font-sans);white-space:nowrap;pointer-events:none}
+.felt .line.paid{z-index:9}.felt .line strong{bottom:auto;top:50%;transform:translate(-50%,-50%)}.felt .line em~strong{top:calc(50% + 7px);transform:translateX(-50%)}.felt .paid:not(.wide):not(.line){padding-bottom:14px}.felt .wide strong{left:auto;right:4px;bottom:50%;transform:translateY(50%)}
 .felt .line.target{animation:none}
 /* Card games */
 .game{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:clamp(18px,3vw,40px);margin-top:16px}
@@ -269,7 +274,7 @@ nav .links{display:none}body{padding-bottom:calc(64px + env(safe-area-inset-bott
 .felt{grid-template-columns:var(--out,62px) var(--out,62px) repeat(6,minmax(0,1fr));grid-template-rows:44px repeat(12,46px) var(--out,44px)}
 .felt button{grid-column:var(--mc)/span var(--rs);grid-row:var(--c)/span var(--cs)}
 .felt .line{left:calc(var(--v)*100%);top:calc(var(--u)*100%);width:24px}.felt .tight{height:19px;width:16px}
-.felt .wide{font-size:14px;line-height:1.15}
+.felt .wide{font-size:14px;line-height:1.15}.felt .wide strong{right:50%;bottom:4px;transform:translateX(50%)}
 .wheel{max-width:220px}
 /* Card games: smaller cards, and the buttons under the thumb */
 .game{gap:14px;margin-top:10px}.baize{padding:14px 8px 12px;min-height:0;border-radius:20px;gap:9px}.card:not(.small){width:58px;height:82px;border-radius:7px}.card:not(.small) b{font-size:22px;left:6px}.card:not(.small) svg{width:28px;height:28px;right:5px;bottom:5px}.hand,.board,.stake{min-height:82px}.hand{gap:6px}

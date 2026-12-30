@@ -124,6 +124,8 @@ export function Practice({ play }: { play: string | null }) {
   const [turn, setTurn] = useState(0)
   const [spinning, setSpinning] = useState(false)
   const [result, setResult] = useState<{ pocket: string; net: number }>()
+  // Where the ball landed, and what each winning bet paid. The number stays marked until the next spin.
+  const [landed, setLanded] = useState<{ pocket: string; paid: Map<string, number>; one: boolean }>()
   const [past, setPast] = useState<string[]>([])
   const [tally, setTally] = useState(EMPTY)
   const [classics, setClassics] = useState<Builtin[]>([])
@@ -160,6 +162,7 @@ export function Practice({ play }: { play: string | null }) {
     setFirst('')
     setLast([])
     setResult(undefined)
+    setLanded(undefined)
     setPast([])
     setRounds([])
     setAdvice(undefined)
@@ -360,6 +363,7 @@ export function Practice({ play }: { play: string | null }) {
     const land = Array.from({ length: times }, () => numbers[Math.floor(Math.random() * pockets)])
     setSpinning(true)
     setResult(undefined)
+    setLanded(undefined)
     // Work out every spin first. A strategy changes its bets as it goes, so the engine plays it.
     let turns: { stake: number; net: number }[] = [], done: string | undefined
     if (lesson && times > 1) {
@@ -400,6 +404,8 @@ export function Practice({ play }: { play: string | null }) {
       setTally(t => ({ spins: t.spins + turns.length, net: t.net + total, cost: t.cost + cost, top: Math.max(t.top, most) }))
       settleMany('roulette', nets)
       setResult({ pocket, net: total })
+      // After a run of spins only the last number is marked, because the bets may have changed along the way.
+      setLanded({ pocket, one: times === 1, paid: new Map(times > 1 ? [] : [...placed].flatMap(([id, n]) => { const s = byId.get(id)!; return s.covers.includes(pocket) ? [[id, n * s.pays] as const] : [] })) })
       setPast(h => [...played.slice(-6).reverse(), ...h].slice(0, 6))
       setLast(chips)
       setUndo([])
@@ -487,11 +493,12 @@ export function Practice({ play }: { play: string | null }) {
     const total = placed.get(s.id), want = target.get(s.id) ?? 0
     const asked = !spinning && want > (total ?? 0)
     const line = s.kind.startsWith('line')
-    const hot = line ? false : !lesson && result && !first ? s.covers.includes(result.pocket)
+    const winner = !!landed && s.id === 'n' + landed.pocket, paid = result && landed?.paid.get(s.id)
+    const hot = line || (!lesson && result && !first) ? false
       : (!lesson || (focus && !review)) && s.covers.every(n => (preview ?? seen.covers).includes(n)) && s.covers.length <= (preview ?? seen.covers).length
     return (
-      <button key={s.id} type="button" data-spot={s.id} tabIndex={line ? -1 : undefined} title={line ? s.name : undefined} className={`${s.kind} ${drag?.over === s.id ? 'over' : ''} ${(total && chosen === s.id) || first === s.id ? 'chosen' : ''} ${asked ? 'target' : hot ? 'hot' : ''}`} style={s.place}
-        aria-label={`${s.name}, pays ${s.pays} to 1${total ? `, ${money(total)} bet` : ''}${asked ? `, the coach asks for ${money(want)}` : ''}${total ? '. Press Delete to remove' : ''}`}
+      <button key={s.id} type="button" data-spot={s.id} tabIndex={line ? -1 : undefined} title={line ? s.name : undefined} className={`${s.kind} ${drag?.over === s.id ? 'over' : ''} ${(total && chosen === s.id) || first === s.id ? 'chosen' : ''} ${winner ? 'winner' : ''} ${paid ? 'paid' : ''} ${asked ? 'target' : hot ? 'hot' : ''}`} style={s.place}
+        aria-label={`${s.name}, pays ${s.pays} to 1${winner ? ', the winning number' : ''}${paid ? `, won ${money(paid)}` : ''}${total ? `, ${money(total)} bet` : ''}${asked ? `, the coach asks for ${money(want)}` : ''}${total ? '. Press Delete to remove' : ''}`}
         onPointerDown={e => { press.current = e.pointerType !== 'mouse' && chosen !== s.id && !!(e.target as Element).closest('em:not(.ghost)') }}
         onClick={() => {
           // A finger on a chip that isn't selected selects it. Another tap adds to it.
@@ -504,11 +511,12 @@ export function Practice({ play }: { play: string | null }) {
         onContextMenu={e => { if (total) { e.preventDefault(); takeOne(s.id) } }}
         onKeyDown={e => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); clear(s.id) } else step(e) }}
         onPointerEnter={e => e.pointerType === 'mouse' && !spinning && !drag && setFocus(s.id)} onFocus={() => !spinning && setFocus(s.id)}>
-        {s.label}{total ? <em className={`${total > 999 ? 'long' : ''} ${drag?.from === s.id ? 'lifted' : ''}`} onPointerDown={e => grab(e, total, s.id)}>{total}</em> : asked && <em className={'ghost ' + (want > 999 ? 'long' : '')}>{want}</em>}
+        {s.label}{total ? <em className={`${total > 999 ? 'long' : ''} ${drag?.from === s.id ? 'lifted' : ''}`} onPointerDown={e => grab(e, total, s.id)}>{total}</em> : asked && <em className={'ghost ' + (want > 999 ? 'long' : '')}>{want}</em>}{paid ? <strong>+{paid}</strong> : null}
       </button>
     )
   }
   const say = (b: Chip) => `${money(b.amount)} on ${/^n\d+$/.test(b.id) ? byId.get(b.id)?.label : byId.get(b.id)?.name.toLowerCase()}`
+  const ball = result && landed?.one && <i style={{ background: colour(landed.pocket) }}>{landed.pocket}</i>
   const outcome = result && <b className={result.net > 0 ? 'won' : ''}>{result.net > 0 ? `You won ${money(result.net)}.` : result.net < 0 ? `You lost ${money(-result.net)}.` : 'You broke even.'}</b>
 
   return (
@@ -563,7 +571,7 @@ export function Practice({ play }: { play: string | null }) {
               {spinning ? <><b>No more bets.</b> The ball is rolling.</>
                 : !ready ? 'Working out your next bet…'
                 : <>
-                  {outcome} {!rounds.length && <span className="block text-soft">{lesson.how}</span>}
+                  {ball}{outcome} {!rounds.length && <span className="block text-soft">{lesson.how}</span>}
                   <b>Spin {ready.spin}{ready.spin <= LESSON_SPINS && ` of ${LESSON_SPINS}`}: {orders.length > 3 ? `${orders.length} bets, ${money(totalOf(orders))} in total` : `put ${orders.map(say).join(', ')}`}.</b> {over ? `That's more than the strategy bets on ${byId.get(over[0])?.name.toLowerCase()}. Tap Fix my bet to put it right.` : ready.why}
                 </>}
             </div>
@@ -574,7 +582,7 @@ export function Practice({ play }: { play: string | null }) {
                 : spinning ? <><b>No more bets.</b> The ball is rolling.</>
                 : spreading && (first || !result) && (!isNumber(focus) || (typeof spread === 'string' && (!first || first === focus))) ? <><b>{typeof spread === 'number' ? 'Tap any number' : first ? 'Now tap the second number' : 'Tap the first number'}.</b> {typeof spread === 'number' ? `You'll bet ${money(value)} on it and on ${spread} each side of it on the wheel. Tap more numbers to add more.` : `You'll bet ${money(value)} on every number between the two, including both.`}</>
                 : preview && (first || !result) ? <><b>{typeof spread === 'number' ? `${seen.label} and ${spread} each side` : `${byId.get(first)!.label} to ${seen.label}`}:</b> {preview.length > 12 ? `${preview.length} numbers` : preview.join(', ')}. {preview.length * value > balance ? `Needs ${money(preview.length * value)}, and you have ${money(balance)} left.` : `${money(value)} each, ${money(preview.length * value)} in total.`}</>
-                : result ? <>{outcome} {chips.length ? 'Your bets are still on the table.' : 'Place new chips or repeat your last bet.'}</>
+                : result ? <>{ball}{outcome} {chips.length ? 'Your bets are still on the table.' : 'Place new chips or repeat your last bet.'}</>
                 : chips.length > 1 && focus === chips[chips.length - 1].id ? <><b>{money(staked)} on the table</b> covers {covered.size} of {pockets} pockets, and {wins === covered.size ? 'every one of them' : wins ? `${wins} of them` : 'none of them'} would leave you with a profit.</>
                 : <><b>{seen.name}</b> covers {seen.covers.length} of {pockets} pockets, wins {((seen.covers.length / pockets) * 100).toFixed(1)}% of spins and pays {seen.pays} to 1.</>}
             </p>
