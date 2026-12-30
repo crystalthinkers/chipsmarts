@@ -459,6 +459,29 @@ pub fn standard_stats(s: &Strategy, seed: u64) -> Stats {
     quick_stats(s, &Settings { wheel, ..Settings::default() }, &mut SmallRng::seed_from_u64(seed))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BetSize {
+    pub opening_bet: f64,
+    pub stats: Stats,
+}
+
+/// The same strategy with different opening bets, to help size bets to a bankroll.
+pub fn bet_sizes(s: &Strategy, o: &Settings, openings: &[f64], seed: u64) -> Result<Vec<BetSize>, String> {
+    if openings.is_empty() || openings.len() > 8 {
+        return Err("Compare between 1 and 8 opening bets.".into());
+    }
+    let mut rng = SmallRng::seed_from_u64(seed);
+    openings
+        .iter()
+        .map(|&opening_bet| {
+            let o = Settings { opening_bet, table_limit: o.table_limit.max(opening_bet), ..o.clone() };
+            check(s, &o)?;
+            Ok(BetSize { opening_bet, stats: quick_stats(s, &o, &mut rng) })
+        })
+        .collect()
+}
+
 pub fn simulate(s: &Strategy, o: &Settings, seed: u64) -> Report {
     let pay = payouts(&s.legs, o.wheel);
     let mut rng = SmallRng::seed_from_u64(seed);
@@ -685,6 +708,14 @@ mod tests {
         s.legs[0].cover = "n00".into();
         let r = simulate(&s, &Settings { wheel: Wheel::American, ..Settings::default() }, 5);
         assert_eq!(r.wheels.iter().map(|w| w.key).collect::<Vec<_>>(), ["american"]);
+    }
+
+    #[test]
+    fn bigger_bets_go_broke_more_often() {
+        let sizes = bet_sizes(&get("martingale"), &Settings::default(), &[5.0, 10.0, 50.0], 9).unwrap();
+        assert!(sizes[0].stats.broke < sizes[1].stats.broke && sizes[1].stats.broke < sizes[2].stats.broke);
+        assert!(bet_sizes(&get("flat"), &Settings::default(), &[5000.0], 9).is_err());
+        assert!(bet_sizes(&get("flat"), &Settings::default(), &[], 9).is_err());
     }
 
     #[test]

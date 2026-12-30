@@ -35,6 +35,11 @@ export async function local(path: string, method: string, body: unknown, signal?
     signal?.throwIfAborted()
     return result
   }
+  if (path === '/sizes') {
+    const sizes = await ask({ job: 'sizes', ...(body as Pick<Draft, 'strategy' | 'settings'> & { openings: number[] }), seed: seed() })
+    signal?.throwIfAborted()
+    return sizes
+  }
   if (path === '/coach') {
     const advice = await ask({ job: 'coach', ...(body as Pick<Draft, 'strategy' | 'settings'> & { pockets: number[] }) })
     signal?.throwIfAborted()

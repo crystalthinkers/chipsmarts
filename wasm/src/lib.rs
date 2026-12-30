@@ -12,6 +12,7 @@ enum Request {
     Check { strategy: Strategy, settings: Settings },
     Simulate { strategy: Strategy, settings: Settings, seed: u64 },
     Stats { strategy: Strategy, seed: u64 },
+    Sizes { strategy: Strategy, settings: Settings, openings: Vec<f64>, seed: u64 },
     Coach { strategy: Strategy, settings: Settings, pockets: Vec<usize> },
 }
 
@@ -27,6 +28,7 @@ fn answer(input: &[u8]) -> Result<Value, String> {
             engine::check(&strategy, &settings)?;
             serde_json::to_value(engine::simulate(&strategy, &settings, seed))
         }
+        Request::Sizes { strategy, settings, openings, seed } => serde_json::to_value(engine::bet_sizes(&strategy, &settings, &openings, seed)?),
         Request::Coach { strategy, settings, pockets } => serde_json::to_value(engine::coach(&strategy, &settings, &pockets)?),
         Request::Stats { strategy, seed } => {
             strategy.check()?;

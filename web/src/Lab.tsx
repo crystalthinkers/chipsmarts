@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AMERICAN_ONLY, api, COVERS, coverText, getBuiltins, message, moveText, pct, STANDARD, STATIC, type Builtin, type Draft, type Progression, type Report, type Saved, type Settings, type Step, type Strategy, type User } from './api'
+import { getMoney, plan } from './money'
 import { Picker } from './Picker'
 import { Results } from './Results'
 import { go, Link } from './router'
@@ -169,7 +170,7 @@ export function Lab({ user, id, from, share }: { user: User | null | undefined; 
 
   const start = (b: Builtin) => {
     setBase(b)
-    setDraft(d => ({ name: d && !classicName(d.name) && !classicName(d.name.replace(/^My /, '')) ? d.name : b.name, notes: d?.notes ?? '', strategy: structuredClone(b.strategy), settings: d?.settings ?? STANDARD }))
+    setDraft(d => ({ name: d && !classicName(d.name) && !classicName(d.name.replace(/^My /, '')) ? d.name : b.name, notes: d?.notes ?? '', strategy: structuredClone(b.strategy), settings: d?.settings ?? { ...STANDARD, ...plan(getMoney()) } }))
     setForm(f => f + 1)
   }
   const classicName = (n: string) => classics.some(c => c.name === n)
@@ -261,7 +262,7 @@ export function Lab({ user, id, from, share }: { user: User | null | undefined; 
   }
   const play = () => {
     if (saved && !dirty) return go('/?play=s' + saved.id)
-    if (untouched && draft.settings === STANDARD) return go('/?play=' + base!.key)
+    if (untouched && JSON.stringify(draft.settings) === JSON.stringify({ ...STANDARD, ...plan(getMoney()) })) return go('/?play=' + base!.key)
     try {
       sessionStorage.setItem(PLAY, JSON.stringify(body()))
       go('/?play=draft')

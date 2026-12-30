@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Press } from 'react'
 import { api, coverText, getBuiltins, message, moveText, pct, STANDARD, usd, type Advice, type Builtin, type Draft, type Report, type Saved, type Settings } from './api'
 import { PLAY } from './Lab'
+import { getMoney, Money, plan, setMoney, tray, useMoney } from './money'
 import { Picker } from './Picker'
 import { go, Link } from './router'
 import { colour, isRed, order, Wheel } from './Wheel'
@@ -41,14 +42,23 @@ function spots(american: boolean): Spot[] {
   return list
 }
 
-const VALUES = [1, 5, 25, 100]
-const TRIES: [string, Chip[]][] = [
-  ['Red', [{ id: 'red', amount: 25 }]],
-  ['Lucky 17', [{ id: 'n17', amount: 5 }]],
-  ['Two dozens', [{ id: 'dozen1', amount: 25 }, { id: 'dozen2', amount: 25 }]],
-  ['Red and black', [{ id: 'red', amount: 25 }, { id: 'black', amount: 25 }]],
-]
-const START: Chip[] = [{ id: 'red', amount: 25 }, { id: 'n17', amount: 5 }]
+/** Ready-made bets, sized to the player's money. */
+const tries = (bankroll: number): [string, Chip[]][] => {
+  const { small, large } = tray(bankroll)
+  return [
+    ['Red', [{ id: 'red', amount: large }]],
+    ['Lucky 17', [{ id: 'n17', amount: small }]],
+    ['Two dozens', [{ id: 'dozen1', amount: large }, { id: 'dozen2', amount: large }]],
+    ['Red and black', [{ id: 'red', amount: large }, { id: 'black', amount: large }]],
+  ]
+}
+const opener = (bankroll: number): Chip[] => [{ id: 'red', amount: tray(bankroll).large }, { id: 'n17', amount: tray(bankroll).small }]
+/** Sizes a lesson to the player's money. A split bet needs at least $20 to divide into whole dollars. */
+const fund = (l: Lesson, bankroll: number): Lesson => {
+  const p = plan(bankroll)
+  const openingBet = l.strategy.legs.length > 1 ? Math.min(bankroll, Math.max(20, p.openingBet * 2)) : p.openingBet
+  return { ...l, settings: { ...l.settings, bankroll, openingBet, tableLimit: Math.max(p.tableLimit, openingBet) } }
+}
 const EMPTY = { spins: 0, net: 0, cost: 0, top: 0 }
 const money = (n: number) => '$' + n.toLocaleString('en-US')
 const sums = (chips: Chip[]) => {
@@ -61,10 +71,7 @@ const needs00 = (l?: Lesson) => !!l?.strategy.legs.some(x => x.cover === 'n00' |
 
 async function loadLesson(play: string, classics: Builtin[]): Promise<Lesson> {
   const classic = classics.find(b => b.key === play)
-  if (classic) {
-    // A split bet needs a larger opening bet to divide into whole dollars.
-    return { name: classic.name, how: classic.how, strategy: classic.strategy, settings: { ...STANDARD, openingBet: classic.strategy.legs.length > 1 ? 20 : 10 } }
-  }
+  if (classic) return fund({ name: classic.name, how: classic.how, strategy: classic.strategy, settings: STANDARD }, getMoney())
   const draft = play === 'draft'
     ? (JSON.parse(sessionStorage.getItem(PLAY) ?? 'null') as Draft | null)
     : await api<Saved>('/strategies/' + Number(play.slice(1)))
@@ -73,10 +80,11 @@ async function loadLesson(play: string, classics: Builtin[]): Promise<Lesson> {
 }
 
 export function Practice({ play }: { play: string | null }) {
+  const [cash, setCash] = useState(getMoney)
   const [american, setAmerican] = useState(false)
-  const [chips, setChips] = useState<Chip[]>(START)
+  const [chips, setChips] = useState<Chip[]>(() => opener(getMoney()))
   const [last, setLast] = useState<Chip[]>([])
-  const [value, setValue] = useState(5)
+  const [value, setValue] = useState(() => tray(getMoney()).small)
   const [focus, setFocus] = useState('')
   const [turn, setTurn] = useState(0)
   const [spinning, setSpinning] = useState(false)
@@ -128,7 +136,9 @@ export function Practice({ play }: { play: string | null }) {
       const next = play ? await loadLesson(play, list) : undefined
       if (!live || (!next && !lesson)) return
       setLesson(next)
-      fresh(next ? [] : START)
+      setCash(next ? next.settings.bankroll : getMoney())
+      setValue(tray(next ? next.settings.bankroll : getMoney()).small)
+      fresh(next ? [] : opener(getMoney()))
       setAmerican(next ? next.settings.wheel === 'american' : false)
       setTurn(0)
     }
@@ -162,8 +172,7 @@ export function Practice({ play }: { play: string | null }) {
   const pockets = order(american).length
   const placed = sums(chips)
   const staked = chips.reduce((a, c) => a + c.amount, 0)
-  const start = lesson?.settings.bankroll ?? 1000
-  const balance = start + tally.net - staked
+  const balance = cash + tally.net - staked
   const seen = byId.get(focus) ?? byId.get('red')!
   const covered = new Set(chips.flatMap(c => byId.get(c.id)?.covers ?? []))
 
@@ -283,6 +292,20 @@ export function Practice({ play }: { play: string | null }) {
     setTurn(0)
     fresh(lesson ? [] : chips.filter(c => c.id !== 'n00'))
   }
+  const start = (n: number) => {
+    setMoney(n)
+    setCash(n)
+    setValue(tray(n).small)
+    fresh(lesson ? [] : opener(n))
+    if (lesson) setLesson(fund(lesson, n))
+  }
+  // The amount can also be changed further down the page.
+  const shared = useMoney(), known = useRef(shared)
+  useEffect(() => {
+    if (known.current === shared) return
+    known.current = shared
+    if (shared !== cash) start(shared)
+  }, [shared])
   const lastTotal = last.reduce((a, c) => a + c.amount, 0)
   const choices = [{ key: '', name: 'Free play' }, ...saved.map(s => ({ key: 's' + s.id, name: s.name })), ...classics]
   const listed = choices.some(c => c.key === (play ?? ''))
@@ -310,6 +333,10 @@ export function Practice({ play }: { play: string | null }) {
 
   return (
     <>
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+        <h1 className="text-[clamp(28px,3.5vw,46px)]">Learn roulette before you risk a dollar</h1>
+        <Money id="cash" value={cash} set={start} />
+      </div>
       <Picker list={choices} value={play ?? ''} extra={listed || !classics.length ? undefined : lesson?.name} pick={c => go(c.key ? '/?play=' + c.key : '/', true)}>
         <Link className="btn" to="/lab?from=build">Make your own</Link>
       </Picker>
@@ -364,7 +391,7 @@ export function Practice({ play }: { play: string | null }) {
               <label className="auto"><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />Place every bet for me</label>
             </> : <>
               <span>Try a bet:</span>
-              {TRIES.map(([name, bet]) => <button key={name} disabled={spinning} onClick={() => {
+              {tries(cash).map(([name, bet]) => <button key={name} disabled={spinning} onClick={() => {
                 if (bet.reduce((a, c) => a + c.amount, 0) > balance + staked) return
                 setChips(bet); setResult(undefined); setFocus(bet[0].id)
               }}>{name}</button>)}
@@ -373,7 +400,7 @@ export function Practice({ play }: { play: string | null }) {
           </div>
           <div className="controls mt-0.5 flex flex-wrap items-center gap-2.5">
             <div className="mr-1.5 flex gap-2 max-sm:w-full" role="group" aria-label="Chip value">
-              {VALUES.map(v => <button key={v} className={'chip v' + v} aria-pressed={v === value} aria-label={`$${v} chip`} onPointerDown={e => { setValue(v); grab(e, v) }} onClick={() => setValue(v)}>{v}</button>)}
+              {tray(cash).chips.map(v => <button key={v} className={'chip v' + v} aria-pressed={v === value} aria-label={`$${v} chip`} onPointerDown={e => { setValue(v); grab(e, v) }} onClick={() => setValue(v)}>{v}</button>)}
             </div>
             <button className="go spin" disabled={spinning || !chips.length || !matches || review} onClick={spin}>{spinning ? 'Spinning' : 'Spin'}</button>
             <button disabled={spinning || !chips.length} onClick={() => setChips(chips.slice(0, -1))}>Undo</button>
@@ -387,7 +414,7 @@ export function Practice({ play }: { play: string | null }) {
             <div><dt>After {tally.spins} {tally.spins === 1 ? 'spin' : 'spins'}</dt><dd>{tally.net > 0 ? '+' : ''}{usd(tally.net)}</dd></div>
             <div><dt>House edge so far</dt><dd>{tally.cost ? '−' : ''}${tally.cost.toFixed(2)}</dd></div>
           </dl>
-          {!lesson && balance < 1 && !chips.length && !spinning && <button className="go" onClick={() => fresh([])}>Start again with $1,000</button>}
+          {!lesson && balance < 1 && !chips.length && !spinning && <button className="go" onClick={() => fresh([])}>Start again with {money(cash)}</button>}
         </div>
       </div>
     </>

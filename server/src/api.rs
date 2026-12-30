@@ -26,6 +26,7 @@ pub fn routes() -> Router<App> {
         .route("/logout", post(auth::logout))
         .route("/builtins", get(|| async { Json(engine::builtins()) }))
         .route("/simulate", post(simulate))
+        .route("/sizes", post(sizes))
         .route("/coach", post(coach))
         .route("/strategies", get(mine).post(create))
         .route("/strategies/{id}", get(one).put(update).delete(remove))
@@ -43,6 +44,17 @@ struct SimRequest {
 async fn simulate(State(app): State<App>, Json(q): Json<SimRequest>) -> Result<Json<engine::Report>, Fail> {
     engine::check(&q.strategy, &q.settings).map_err(Fail::bad)?;
     app.heavy(move || engine::simulate(&q.strategy, &q.settings, rand::random())).await.map(Json)
+}
+
+#[derive(Deserialize)]
+struct SizesRequest {
+    strategy: Strategy,
+    settings: Settings,
+    openings: Vec<f64>,
+}
+
+async fn sizes(State(app): State<App>, Json(q): Json<SizesRequest>) -> Result<Json<Vec<engine::BetSize>>, Fail> {
+    app.heavy(move || engine::bet_sizes(&q.strategy, &q.settings, &q.openings, rand::random())).await?.map(Json).map_err(Fail::bad)
 }
 
 #[derive(Deserialize)]

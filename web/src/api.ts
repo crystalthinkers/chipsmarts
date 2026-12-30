@@ -22,6 +22,7 @@ export type Report = { stats: Stats; paths: [number, number][][]; sample: Sample
 export type Draft = { name: string; notes: string; strategy: Strategy; settings: Settings }
 export type Saved = Draft & { id: number; author: string; stats: Stats; published: boolean; updated: number }
 export type Advice = { spin: number; bets: { cover: string; amount: number }[]; why: string; bankroll: number; done: string | null }
+export type BetSize = { openingBet: number; stats: Stats }
 export type User = { username: string }
 
 export const STANDARD: Settings = { wheel: 'european', bankroll: 1000, openingBet: 10, tableLimit: 500, spins: 200 }

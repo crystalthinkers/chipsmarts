@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, getBuiltins, message, STANDARD, usd, type Builtin, type Compared, type Report } from './api'
+import { api, getBuiltins, message, STANDARD, usd, type BetSize, type Builtin, type Compared, type Report } from './api'
+import { Money, plan, round, setMoney, useMoney } from './money'
 import { Picker } from './Picker'
 import { Practice } from './Practice'
 import { Quiz } from './Quiz'
@@ -20,29 +21,45 @@ export function Home({ play }: { play: string | null }) {
   const [list, setList] = useState<(Builtin & { wheels: Compared[] })[]>()
   const [error, setError] = useState('')
   const [key, setKey] = useState('martingale')
+  const cash = useMoney(), own = plan(cash)
+  const [sizes, setSizes] = useState<BetSize[]>()
   const [wheel, setWheel] = useState('european')
   const shown = list?.find(b => b.key === key)
   useEffect(() => {
+    const stop = new AbortController()
     const load = async () => {
       const classics = await getBuiltins()
-      const run = (wheel: string) => api<Report>('/simulate', 'POST', { strategy: classics[0].strategy, settings: { ...STANDARD, wheel } })
+      const run = (wheel: string) => api<Report>('/simulate', 'POST', { strategy: classics[0].strategy, settings: { ...STANDARD, ...plan(cash), wheel } }, stop.signal)
       const [eu, us] = await Promise.all([run('european'), run('american')])
       const at = (r: Report, key: string) => r.compare.find(c => c.key === key)!.stats
       setList(classics.map(b => ({ ...b, wheels: [{ key: 'european', name: 'European, 0', stats: at(eu, b.key) }, { key: 'american', name: 'American, 0 and 00', stats: at(us, b.key) }] })))
     }
-    load().catch(e => setError(message(e)))
-  }, [])
+    load().then(() => setError(''), e => !stop.signal.aborted && setError(message(e)))
+    return () => stop.abort()
+  }, [cash])
+
+  // The same system with smaller and larger opening bets.
+  useEffect(() => {
+    if (!shown) return
+    const stop = new AbortController()
+    const openings = [...new Set([0.005, 0.01, 0.02, 0.05, 0.1].map(x => round(cash * x)))]
+    api<BetSize[]>('/sizes', 'POST', { strategy: shown.strategy, settings: { ...STANDARD, ...plan(cash), wheel }, openings }, stop.signal)
+      .then(setSizes, e => !stop.signal.aborted && setError(message(e)))
+    return () => stop.abort()
+  }, [cash, key, wheel, !list])
 
   return (
     <>
       <header className="band hero">
-        <h1 className="text-[clamp(28px,4vw,46px)]">Learn roulette before you risk a dollar</h1>
         <Practice play={play} />
       </header>
 
       <section className="band white">
-        <h2>Do the famous systems work?</h2>
-        <p className="mt-3 text-lg text-soft">We played each one for 2,000 sessions of 200 spins, with $1,000 and a $10 opening bet. Each chip below is one session in a hundred.</p>
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+          <h2>Do the famous systems work?</h2>
+          <Money id="cash-systems" value={cash} set={setMoney} />
+        </div>
+        <p className="mt-3 text-lg text-soft">We played each one for 2,000 sessions of 200 spins, starting with {usd(cash)} and opening at {usd(own.openingBet)}. Each chip below is one session in a hundred.</p>
         {error && <p className="rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
         {list && shown ? <>
           <Picker list={list} value={shown.key} pick={b => setKey(b.key)} />
@@ -60,6 +77,11 @@ export function Home({ play }: { play: string | null }) {
               <Outcome stats={shown.wheels.find(w => w.key === wheel)!.stats} />
             </div>
           </div>
+          {sizes && <>
+            <h3 className="mt-9 mb-3">How big should your first bet be with {usd(cash)}?</h3>
+            <Compare rows={sizes.map(s => ({ key: String(s.openingBet), name: usd(s.openingBet), stats: s.stats }))} on={String(own.openingBet)} first="Opening bet" />
+            <p className="mt-3 text-[15px] text-soft">{shown.name} over 200 spins on {wheel === 'american' ? 'an American' : 'a European'} wheel. Smaller bets cost less on average and make your money last longer.</p>
+          </>}
           <h3 className="mt-9 mb-3">{shown.name} on each wheel</h3>
           <Compare rows={shown.wheels} on={wheel} first="Wheel" chance />
           <p className="mt-3 text-[15px] text-soft">Every system can be played on both wheels, and none was made to beat either one. The European wheel gives each of them better odds.</p>
