@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, message, pct } from './api'
 import { BetSize, bigSeed, Card, cardName, Coach, CoachSwitch, Launch, Meter, RunCard, shuffle, tally, usePace } from './cards'
 import { Head, useLearn } from './Head'
+import { usePrefs } from './prefs'
 import { Broke, getWallet, money, settle, settleMany, useWallet } from './wallet'
 
 type Hold = { keep: boolean[]; back: number; win: number }
@@ -30,7 +31,7 @@ export function VideoPoker() {
   const [end, setEnd] = useState<Finish>()
   const [slip, setSlip] = useState<string>()
   const [score, setScore] = useState({ right: 0, total: 0 })
-  const [coach, setCoach] = useState(true)
+  const coach = usePrefs().coach
   const [low, setLow] = useState(false) // the 8/5 machine
   const [table, setTable] = useState<Table>()
   const [run, setRun] = useState<Run>()
@@ -91,7 +92,7 @@ export function VideoPoker() {
   return (
     <>
       <header className={learn ? 'band hero slim' : 'band hero'}>
-        <Head title="Video poker" home="/video-poker">{!learn && <CoachSwitch on={coach} set={setCoach} />}</Head>
+        <Head title="Video poker" home="/video-poker">{!learn && <CoachSwitch />}</Head>
         {!learn && <>
         {error && <p className="mt-3 rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
         <div className="game">
@@ -104,7 +105,7 @@ export function VideoPoker() {
                 const c = hand[i]
                 if (phase !== 'hold') return <div key={i}><Card key={c === undefined ? 'd' : c} card={c} glow={phase === 'done' && !!end?.pays} /><small>{phase === 'done' && keep[i] ? 'Held' : '\u00a0'}</small></div>
                 return (
-                  <button key={i} type="button" aria-pressed={keep[i]} aria-label={`${keep[i] ? 'Swap' : 'Hold'} the ${cardName(c)}`} className={coach && best?.keep[i] ? 'tipped' : ''} onClick={() => setKeep(keep.map((k, j) => (j === i ? !k : k)))}>
+                  <button key={i} type="button" data-key={i + 1} aria-pressed={keep[i]} aria-label={`${keep[i] ? 'Swap' : 'Hold'} the ${cardName(c)}`} className={coach && best?.keep[i] ? 'tipped' : ''} onClick={() => setKeep(keep.map((k, j) => (j === i ? !k : k)))}>
                     <Card key={c} card={c} /><small>{keep[i] ? 'Held' : 'Tap to hold'}</small>
                   </button>
                 )
@@ -136,8 +137,8 @@ export function VideoPoker() {
         {wallet.balance >= 1 || phase === 'hold' ? (
           <div className="dock">
             {phase === 'hold' ? <>
-              {coach && <button className="move" disabled={!advice || same(keep, best!.keep)} onClick={() => setKeep(best!.keep)}>Hold the best</button>}
-              <button className="go spin" disabled={!advice || busy} onClick={draw}>{swaps ? `Draw ${swaps}` : 'Keep all five'}</button>
+              {coach && <button className="move" data-key="b" disabled={!advice || same(keep, best!.keep)} onClick={() => setKeep(best!.keep)}>Hold the best</button>}
+              <button className="go spin" data-key="space" disabled={!advice || busy} onClick={draw}>{swaps ? `Draw ${swaps}` : 'Keep all five'}</button>
             </> : <>
               <BetSize bet={bet} setBet={b => { setBet(b); if (phase === 'done') { setPhase('bet'); setCards([]) } }} off={busy} />
               <Launch times={times} setTimes={setTimes} label={busy ? 'Playing' : times > 1 ? 'Play' : phase === 'done' ? 'Deal again' : 'Deal'} many="How many hands" busy={busy} off={bet > wallet.balance} onGo={deal} />

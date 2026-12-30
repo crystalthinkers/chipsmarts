@@ -48,7 +48,7 @@ button:hover,.btn:hover{border-color:currentColor}button:disabled{opacity:.5;cur
 
 nav{display:flex;flex-wrap:wrap;gap:0 24px;align-items:center;justify-content:space-between;padding:12px max(5vw,16px,calc(50vw - 620px));background:var(--color-brand)}
 nav a{text-decoration:none;padding:10px 0;font-weight:500}.logo{font-size:25px;display:flex;align-items:center;gap:10px}
-nav div{display:flex;flex-wrap:wrap;gap:0 22px;align-items:center}nav div a:hover{text-decoration:underline}
+nav>div{display:flex;flex-wrap:wrap;gap:0 22px;align-items:center}nav div a:hover{text-decoration:underline}
 footer{padding:28px max(5vw,16px,calc(50vw - 620px));background:var(--color-brand-deep);color:#d9deff;font-size:15px}footer p{max-width:none}
 
 /* Practice table */
@@ -151,6 +151,13 @@ dd.won{color:var(--color-gold)}.lesson .money{flex-wrap:wrap}
 /* Spin once or many times */
 .launch{display:flex}.launch .spin{border-radius:999px 0 0 999px;padding-inline:30px 24px}.launch select{width:auto;min-width:74px;min-height:54px;border:0;border-left:2px solid #ffffff59;border-radius:0 999px 999px 0;background:linear-gradient(#ff4461,#d81e3a);color:#fff;font-weight:700;padding:8px 8px 8px 11px;box-shadow:0 5px 0 #8f0f25;cursor:pointer}.launch option{background:#fff;color:var(--color-ink)}
 .quick .disc{transition-duration:1.6s}.quick .rolling,.quick .rolling>g{animation-duration:1.6s}
+.skipped .disc{transition:none}
+/* Shortcut keys, shown where there's likely a keyboard */
+@media(hover:hover) and (min-width:1081px){
+[data-key]{position:relative}
+:is(.dock,.controls,.spots,.holds) [data-key]:not(:disabled)::after{content:attr(data-key);position:absolute;right:9px;top:-8px;padding:0 7px;border-radius:6px;background:#0d1670;color:#fff;border:1px solid #ffffff80;font:600 11px/17px var(--font-sans);text-transform:uppercase;letter-spacing:0;pointer-events:none}
+.holds [data-key]:not(:disabled)::after{right:50%;transform:translateX(50%);top:-10px}.spots [data-key]:not(:disabled)::after{top:7px}
+}
 /* Bet size and table set-up */
 .felt .line.chosen{z-index:8}.chosen em{border-color:#fff;box-shadow:0 0 0 2px var(--color-ink),0 5px 6px #0008}
 .inner{--end:0px;--out:0px;--row:30px}
@@ -256,7 +263,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 
 nav [aria-current]{box-shadow:inset 0 -3px var(--color-gold)}nav div a:hover{text-decoration:none}
 .tabs{display:none}.mini{display:none}
-@media(max-width:1280px){nav div{gap:0 17px}nav{gap:0 16px}}
+@media(max-width:1280px){nav>div{gap:0 17px}nav{gap:0 16px}}
 @media(max-width:1080px){
 nav .links{display:none}body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
 .tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset:auto 0 0;z-index:9;background:#fff;color:#4b5180;border-top:1px solid #d7daee;padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -271,7 +278,7 @@ nav .links{display:none}body{padding-bottom:calc(64px + env(safe-area-inset-bott
 .tabs button{border:0;background:none;border-radius:0;color:inherit;line-height:1.55}.tabs a,.tabs button{display:grid;justify-items:center;gap:2px;padding:8px 0 7px;text-decoration:none;font-size:14px;font-weight:600}.tabs svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.tabs [aria-current]{color:var(--color-chip)}
 .system>div:first-child{min-height:0}.hundred i{border-width:1.5px}
 .saved article{grid-template-columns:minmax(0,1fr)}dl{grid-template-columns:repeat(2,minmax(0,1fr))}
-.felt{grid-template-columns:var(--out,62px) var(--out,62px) repeat(6,minmax(0,1fr));grid-template-rows:44px repeat(12,46px) var(--out,44px)}
+.felt{grid-template-columns:var(--out,62px) var(--out,62px) repeat(6,minmax(0,1fr));grid-template-rows:44px repeat(12,40px) var(--out,44px)}
 .felt button{grid-column:var(--mc)/span var(--rs);grid-row:var(--c)/span var(--cs)}
 .felt .line{left:calc(var(--v)*100%);top:calc(var(--u)*100%);width:24px}.felt .tight{height:19px;width:16px}
 .felt .wide{font-size:14px;line-height:1.15}.felt .wide strong{right:50%;bottom:4px;transform:translateX(50%)}
@@ -293,12 +300,12 @@ nav .links{display:none}body{padding-bottom:calc(64px + env(safe-area-inset-bott
 .felt em{width:28px;height:28px;font-size:12px;line-height:22px}.felt .line em{width:24px;height:24px;font-size:11px;line-height:18px;inset:-6px}.controls .values{mask-image:linear-gradient(90deg,#000 calc(100% - 18px),#0000)}.burst{left:60px;top:60px}
 .controls{position:sticky;bottom:calc(63px + env(safe-area-inset-bottom,0px));z-index:7;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-inline:-16px;padding:10px 16px 12px;background:#15238f;border-top:1px solid #ffffff40;box-shadow:0 -10px 20px #0a125680}
 .controls .values{margin:-8px 0 0 -6px;padding:8px 6px 5px;overflow-x:auto;scrollbar-width:none;gap:7px}.controls .chip{flex:none;width:44px;height:44px;border-width:4px}
-.controls>button{padding-inline:13px;font-size:15px}.controls>div:nth-child(2){grid-row:2;grid-column:1;justify-self:start}.controls .launch{grid-row:2;grid-column:2/-1}.controls .spin{padding-inline:0;flex:1;min-height:50px}.launch select{min-width:0;width:62px;min-height:50px;font-size:15px;padding:6px 2px 6px 9px}.controls .again{grid-column:2/-1;grid-row:1}
+.controls>button{padding-inline:13px;font-size:15px}.controls>div:nth-child(2){grid-row:2;grid-column:1;justify-self:start}.controls .launch{grid-row:2;grid-column:2/-1;min-width:138px}.controls .spin{padding-inline:0;flex:1;min-height:50px}.launch select{min-width:0;width:62px;min-height:50px;font-size:15px;padding:6px 2px 6px 9px}.controls .again{grid-column:2/-1;grid-row:1}
 .adjust{gap:0}.adjust button{width:clamp(34px,11vw,43px)}.adjust span{min-width:clamp(50px,18vw,70px)}
 .spinner .wheel{width:clamp(104px,30vw,120px)}@media(width<380px){.spinner{grid-template-columns:120px minmax(0,1fr);column-gap:10px}.spinner .choice button{padding:10px 9px;font-size:14px}}@media(width<350px){nav{gap:0 8px}.logo{font-size:20px;gap:7px}.pays{font-size:13px}.controls>button{padding-inline:8px;font-size:14px}.adjust button{width:30px}.adjust span{min-width:44px;font-size:12px}}
 .book{grid-template-columns:minmax(0,1fr)}.book.samples{grid-template-columns:repeat(2,minmax(0,1fr))}
 dialog,.wide-sheet{margin:auto 0 0;width:100vw;max-width:none;max-height:88dvh;border-radius:22px 22px 0 0}
-.head{gap:10px 14px}.head .extra:has(.pick){width:100%;margin:0}.head .extra .pick{flex:1}.head h1{font-size:26px}.views a{padding:7px 11px;font-size:15px}
+.head{gap:10px 14px}.head .extra:has(.pick){width:100%;margin:0}.head .extra .pick{flex:1}.head{column-gap:9px}.head h1{font-size:24px}.views a{padding:7px 10px;font-size:15px}.head .auto{gap:6px;font-size:15px}
 .summary{gap:8px}.summary>div{width:100%}.summary>div>button{flex:1}.panel{padding:12px 14px}.tools>div{grid-template-columns:minmax(0,1fr)}
 /* Room for three lines, so the table never moves under a finger. */
 .tip{min-height:76px}

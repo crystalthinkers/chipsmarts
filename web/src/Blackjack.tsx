@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, pct } from './api'
 import { Card, Chips, Coach, CoachSwitch, Meter, shuffle, usePace } from './cards'
 import { Head, useLearn } from './Head'
+import { usePrefs } from './prefs'
 import { Broke, money, settle, signed, useWallet } from './wallet'
 
 type Move = 'hit' | 'stand' | 'double' | 'split'
@@ -32,7 +33,7 @@ export function Blackjack() {
   const [dealer, setDealer] = useState<number[]>([])
   const [active, setActive] = useState(0)
   const [advice, setAdvice] = useState<Advice>()
-  const [coach, setCoach] = useState(true)
+  const coach = usePrefs().coach
   const [slip, setSlip] = useState<string>()
   const [score, setScore] = useState({ right: 0, total: 0 })
   const [results, setResults] = useState<{ text: string; net: number }[]>([])
@@ -94,8 +95,9 @@ export function Blackjack() {
     if (!draws || all.every(h => count(h.cards).total > 21)) return pace(() => finish(all, table), 650)
     pace(() => { const next = [...table, draw()]; setDealer(next); dealerTurn(all, next) }, 750)
   }
-  const deal = () => {
+  const deal = (bet: number) => {
     if (!bet || bet > wallet.balance) return
+    setBet(bet)
     if (shoe.current.length < DECKS * 13) shoe.current = shuffle(DECKS)
     const [a, up, b, hole] = [draw(), draw(), draw(), draw()]
     const first: Hand[] = [{ cards: [a, b], bet, done: false }], table = [up, hole]
@@ -126,7 +128,8 @@ export function Blackjack() {
     if (next < 0) dealerTurn(all, dealer)
     else setActive(next)
   }
-  const again = (amount: number) => { setPhase('bet'); setHands([]); setDealer([]); setResults([]); setBet(Math.min(amount, Math.floor(wallet.balance))) }
+  const change = () => { setPhase('bet'); setHands([]); setDealer([]); setResults([]); setBet(0) }
+  const same = Math.min(bet, Math.floor(wallet.balance))
 
   const best = advice?.choices[0]
   const shown = phase === 'play' ? dealer.slice(0, 1) : dealer
@@ -142,7 +145,7 @@ export function Blackjack() {
   return (
     <>
       <header className={learn ? 'band hero slim' : 'band hero'}>
-        <Head title="Blackjack" home="/blackjack">{!learn && <CoachSwitch on={coach} set={setCoach} />}</Head>
+        <Head title="Blackjack" home="/blackjack">{!learn && <CoachSwitch />}</Head>
         {!learn && <>
         {error && <p className="mt-3 rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
         <div className="game">
@@ -189,13 +192,13 @@ export function Blackjack() {
           <div className="dock">
             {phase === 'bet' ? <>
               <Chips onPick={n => setBet(bet + n)} off={n => bet + n > wallet.balance} />
-              <button disabled={!bet} onClick={() => setBet(0)}>Clear</button>
-              <button className="go spin" disabled={!bet} onClick={deal}>Deal{bet ? ` for ${money(bet)}` : ''}</button>
+              <button data-key="c" disabled={!bet} onClick={() => setBet(0)}>Clear</button>
+              <button className="go spin" disabled={!bet} data-key="space" onClick={() => deal(bet)}>Deal{bet ? ` for ${money(bet)}` : ''}</button>
             </> : phase === 'done' ? <>
-              <button onClick={() => again(0)}>Change bet</button>
-              <button className="go spin" onClick={() => again(bet)}>Play again</button>
+              <button data-key="c" onClick={change}>Change bet</button>
+              <button className="go spin" data-key="space" onClick={() => deal(same)}>Deal again for {money(same)}</button>
             </> : (['hit', 'stand', 'double', 'split'] as const).map(m => (
-              <button key={m} className={`move ${coach && best?.move === m ? 'go' : ''}`} disabled={phase !== 'play' || (m === 'double' && !canDouble) || (m === 'split' && !canSplit)} onClick={() => act(m)}>{LABEL[m]}{coach && <small>{phase === 'play' && advice?.choices.some(c => c.move === m) ? `wins ${pct(advice.choices.find(c => c.move === m)!.win)}` : '\u00a0'}</small>}</button>
+              <button key={m} data-key={m === 'split' ? 'p' : m[0]} className={`move ${coach && best?.move === m ? 'go' : ''}`} disabled={phase !== 'play' || (m === 'double' && !canDouble) || (m === 'split' && !canSplit)} onClick={() => act(m)}>{LABEL[m]}{coach && <small>{phase === 'play' && advice?.choices.some(c => c.move === m) ? `wins ${pct(advice.choices.find(c => c.move === m)!.win)}` : '\u00a0'}</small>}</button>
             ))}
           </div>
         )}

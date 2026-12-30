@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { usePrefs } from './prefs'
+import { setPref, usePrefs } from './prefs'
 import { tray } from './money'
 import { Line, money, useWallet } from './wallet'
 
@@ -37,13 +37,22 @@ export function shuffle(decks: number) {
   return cards
 }
 
-/** Runs steps after a pause, and forgets them if the player leaves the table. */
+/** Runs steps after a pause. If the player leaves the table, the rest runs at once, so a round that has started still counts. */
 export function usePace() {
-  const timers = useRef(new Set<number>())
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  const waiting = useRef(new Map<number, () => void>()), gone = useRef(false)
+  useEffect(() => {
+    gone.current = false
+    return () => {
+      gone.current = true
+      const steps = [...waiting.current]
+      waiting.current.clear()
+      steps.forEach(([t, step]) => { clearTimeout(t); step() })
+    }
+  }, [])
   return (step: () => void, wait = 520) => {
-    const t = window.setTimeout(() => { timers.current.delete(t); step() }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 40 : wait)
-    timers.current.add(t)
+    if (gone.current) return step()
+    const t = window.setTimeout(() => { waiting.current.delete(t); step() }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 40 : wait)
+    waiting.current.set(t, step)
   }
 }
 
@@ -61,7 +70,7 @@ export function Chips({ onPick, off, selected }: { onPick: (n: number) => void; 
 }
 
 /** Turns the coach's advice on or off. */
-export const CoachSwitch = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => <label className="auto"><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} />Coach</label>
+export const CoachSwitch = () => <label className="auto"><input type="checkbox" checked={usePrefs().coach} onChange={e => setPref('coach', e.target.checked)} />Coach</label>
 
 /** The coach's box beside a table. */
 export const Coach = ({ children, tone }: { children: ReactNode; tone?: 'good' | 'bad' }) => <aside className={`coach ${tone ?? ''}`} aria-live="polite">{children}</aside>
@@ -79,7 +88,7 @@ const TIMES = [1, 10, 50, 100, 500]
 export function Launch({ times, setTimes, label, many, busy, off, onGo }: { times: number; setTimes: (n: number) => void; label: string; many: string; busy?: boolean; off?: boolean; onGo: () => void }) {
   return (
     <div className="launch">
-      <button className="go spin" disabled={busy || off} onClick={onGo}>{label}</button>
+      <button className="go spin" data-key="space" disabled={busy || off} onClick={onGo}>{label}</button>
       <select aria-label={many} title={many} value={times} disabled={busy} onChange={e => setTimes(Number(e.target.value))}>{TIMES.map(n => <option key={n} value={n}>×{n}</option>)}</select>
     </div>
   )

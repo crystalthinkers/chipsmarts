@@ -225,7 +225,7 @@ export function Lab({ user, id, from, share }: { user: User | null | undefined; 
         if (from === 'draft' || from === 'play') kept = JSON.parse(sessionStorage.getItem(from === 'play' ? PLAY : DRAFT) ?? 'null')
       } catch { /* storage is optional */ }
       if (kept) setDraft(kept)
-      else start(list.find(b => b.key === (from === 'build' ? 'flat' : from)) ?? list[1])
+      else start(list.find(b => b.key === (from === 'build' ? 'flat' : from ?? 'martingale')) ?? list[0])
     }
     load().catch(e => live && setFatal(message(e)))
     return () => { live = false }

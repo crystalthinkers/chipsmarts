@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, message, pct } from './api'
 import { Card, Chips, Coach, CoachSwitch, Meter, shuffle, useChips, usePace } from './cards'
 import { Head, useLearn } from './Head'
+import { usePrefs } from './prefs'
 import { Broke, money, settle, useWallet } from './wallet'
 
 type Side = 'player' | 'banker' | 'tie'
@@ -28,7 +29,7 @@ export function Baccarat() {
   const [past, setPast] = useState<Side[]>([])
   const [odds, setOdds] = useState<Bet[]>()
   const [net, setNet] = useState(0)
-  const [coach, setCoach] = useState(true)
+  const coach = usePrefs().coach
   const [error, setError] = useState('')
   const shoe = useRef<number[]>([])
   const staked = bets.player + bets.banker + bets.tie
@@ -77,7 +78,7 @@ export function Baccarat() {
   const spot = (side: Side) => {
     const o = odds?.find(b => b.side === side)
     return (
-      <button key={side} type="button" className={`spot ${side} ${phase === 'done' && round?.winner === side ? 'won' : ''}`} disabled={phase === 'deal'} onClick={() => put(side)}
+      <button key={side} type="button" data-key={side[0]} className={`spot ${side} ${phase === 'done' && round?.winner === side ? 'won' : ''}`} disabled={phase === 'deal'} onClick={() => put(side)}
         aria-label={`${NAME[side]}, pays ${PAYS_TEXT[side]}${bets[side] ? `, ${money(bets[side])} bet` : ''}`}>
         <b>{NAME[side]}</b><span>pays {PAYS_TEXT[side]}</span>{coach && o && <span>wins {pct(o.win, 1)}</span>}
         <em className={bets[side] ? '' : 'none'}>{bets[side] ? money(bets[side]) : 'No bet'}</em>
@@ -88,7 +89,7 @@ export function Baccarat() {
   return (
     <>
       <header className={learn ? 'band hero slim' : 'band hero'}>
-        <Head title="Baccarat" home="/baccarat">{!learn && <CoachSwitch on={coach} set={setCoach} />}</Head>
+        <Head title="Baccarat" home="/baccarat">{!learn && <CoachSwitch />}</Head>
         {!learn && <>
         {error && <p className="mt-3 rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
         <div className="game">
@@ -103,7 +104,7 @@ export function Baccarat() {
           </div>
           <div className="grid content-start gap-3">
             {wallet.balance < 1 && phase !== 'deal' ? <Broke />
-            : phase === 'done' ? <Coach tone={net > 0 ? 'good' : undefined}><h2>{round!.winner === 'tie' ? 'Tie' : `${NAME[round!.winner]} wins`}, {round!.totals[0]} to {round!.totals[1]}</h2><p>{net > 0 ? `You won ${money(net)}.` : net < 0 ? `You lost ${money(net)}.` : 'Your bet comes back.'} {round!.why}</p></Coach>
+            : phase === 'done' ? <Coach tone={net > 0 ? 'good' : undefined}><h2>{round!.winner === 'tie' ? 'Tie' : `${NAME[round!.winner]} wins`}, {Math.max(...round!.totals)} to {Math.min(...round!.totals)}</h2><p>{net > 0 ? `You won ${money(net)}.` : net < 0 ? `You lost ${money(net)}.` : 'Your bet comes back.'} {round!.why}</p></Coach>
             : phase === 'deal' ? <Coach><h2>Closest to 9 wins</h2><p>The cards follow fixed rules, so there's nothing to decide now.</p></Coach>
             : coach && odds ? <Coach><h2>Back the banker</h2><p>It wins slightly more often, and even after its 5% commission it costs you the least.</p>{odds.map((o, i) => <Meter key={o.side} name={NAME[o.side]} share={o.win} best={i === 0} note={`house keeps ${pct(o.houseEdge, 2)}`} />)}</Coach>
             : <Coach><h2>Pick a side</h2><p>Bet on which hand will finish closer to 9, or that they'll tie.</p></Coach>}
@@ -113,8 +114,8 @@ export function Baccarat() {
         {wallet.balance >= 1 && (
           <div className="dock">
             <Chips onPick={setChip} selected={chip} />
-            <button disabled={phase !== 'bet' || !staked} onClick={() => setBets(NONE)}>Clear</button>
-            <button className="go spin" disabled={phase === 'deal' || !staked || staked > wallet.balance} onClick={deal}>{phase === 'done' ? 'Same bet again' : `Deal${staked ? ` for ${money(staked)}` : ''}`}</button>
+            <button data-key="c" disabled={phase === 'deal' || !staked} onClick={() => { setBets(NONE); setPhase('bet'); setRound(undefined) }}>Clear</button>
+            <button className="go spin" data-key="space" disabled={phase === 'deal' || !staked || staked > wallet.balance} onClick={deal}>{phase === 'done' ? `Same again for ${money(staked)}` : `Deal${staked ? ` for ${money(staked)}` : ''}`}</button>
           </div>
         )}
         <p className="mt-2 text-[15px] text-soft">Choose a chip, then tap Player, Tie or Banker.</p>

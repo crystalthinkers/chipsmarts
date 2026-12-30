@@ -115,6 +115,7 @@ async function loadLesson(play: string, classics: Builtin[]): Promise<Lesson> {
 
 export function Practice({ play }: { play: string | null }) {
   const prefs = usePrefs()
+  const auto = prefs.auto
   const wallet = useWallet(), cash = wallet.start
   const [american, setAmerican] = useState(false)
   const [chips, setChips] = useState<Chip[]>(opener)
@@ -133,7 +134,6 @@ export function Practice({ play }: { play: string | null }) {
   const [lesson, setLesson] = useState<Lesson>()
   const [rounds, setRounds] = useState<string[]>([])
   const [advice, setAdvice] = useState<Advice>()
-  const [auto, setAuto] = useState(true)
   const [odds, setOdds] = useState<{ short: number; long: number }>()
   const [times, setTimes] = useState(1)
   const [batch, setBatch] = useState<Batch>()
@@ -146,6 +146,8 @@ export function Practice({ play }: { play: string | null }) {
   const [carryOn, setCarryOn] = useState(false)
   const [error, setError] = useState('')
   const timer = useRef(0)
+  const land = useRef<() => void>(undefined) // Ends the spin in progress.
+  const [skipped, setSkipped] = useState(false)
   const top = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<{ amount: number; from?: string; over?: string }>()
   const ghost = useRef<HTMLDivElement>(null)
@@ -156,6 +158,7 @@ export function Practice({ play }: { play: string | null }) {
 
   const fresh = (next: Chip[]) => {
     clearTimeout(timer.current)
+    land.current = undefined
     setSpinning(false)
     setChips(next)
     setUndo([])
@@ -174,7 +177,8 @@ export function Practice({ play }: { play: string | null }) {
 
   useEffect(() => {
     api<Saved[]>('/strategies').then(setSaved, () => {}) // Signed-out visitors have none.
-    return () => { clearTimeout(timer.current); stopDrag.current() }
+    // Leaving mid-spin still counts the spin.
+    return () => { land.current?.(); stopDrag.current() }
   }, [])
 
   useEffect(() => {
@@ -360,8 +364,10 @@ export function Practice({ play }: { play: string | null }) {
   const spin = async () => {
     if (spinning || !chips.length || !matches) return
     const numbers = order(american)
-    const land = Array.from({ length: times }, () => numbers[Math.floor(Math.random() * pockets)])
+    const drawn = Array.from({ length: times }, () => numbers[Math.floor(Math.random() * pockets)])
     setSpinning(true)
+    setSkipped(false)
+    setBatch(undefined)
     setResult(undefined)
     setLanded(undefined)
     // Work out every spin first. A strategy changes its bets as it goes, so the engine plays it.
@@ -369,7 +375,7 @@ export function Practice({ play }: { play: string | null }) {
     if (lesson && times > 1) {
       try {
         const settings = { ...lesson.settings, wheel: american ? 'american' : 'european' }
-        const all = [...rounds, ...land].map(p => (p === '00' ? 37 : Number(p)))
+        const all = [...rounds, ...drawn].map(p => (p === '00' ? 37 : Number(p)))
         const run = await api<{ turns: typeof turns; done: string | null }>('/run', 'POST', { strategy: lesson.strategy, settings, pockets: all, from: rounds.length })
         turns = run.turns
         done = run.done ?? undefined
@@ -380,19 +386,21 @@ export function Practice({ play }: { play: string | null }) {
       }
     } else {
       let left = wallet.balance
-      for (const p of land) {
+      for (const p of drawn) {
         if (left < staked) { done = `The next bet is ${money(staked)}, but only ${money(left)} is left.`; break }
         const net = resultOf(chips, p)
         turns.push({ stake: staked, net })
         left += net
       }
     }
-    const played = land.slice(0, turns.length), pocket = played[played.length - 1]
+    const played = drawn.slice(0, turns.length), pocket = played[played.length - 1]
     setTurn(t => Math.ceil(t / 360) * 360 + 1080 - (numbers.indexOf(pocket) * 360) / pockets)
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     // On a phone the wheel sits above the table, so bring it into view.
     if (matchMedia('(max-width: 900px)').matches) top.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' })
-    timer.current = window.setTimeout(() => {
+    land.current = () => {
+      clearTimeout(timer.current)
+      land.current = undefined
       const nets = turns.map(t => t.net), total = nets.reduce((a, n) => a + n, 0), bet = turns.reduce((a, t) => a + t.stake, 0)
       const cost = (edgeOf(chips) / staked) * bet, most = Math.max(...turns.map(t => t.stake))
       if (times > 1) {
@@ -414,7 +422,8 @@ export function Practice({ play }: { play: string | null }) {
       if ((times === 1 && !prefs.keep) || lesson || wallet.balance + total < staked) setChips([])
       setSpinning(false)
       if (lesson) setRounds(r => [...r, ...played])
-    }, still ? 0 : times > 1 ? 1700 : 4000)
+    }
+    timer.current = window.setTimeout(() => land.current?.(), still ? 0 : times > 1 ? 1700 : 4000)
   }
   const swap = (next: boolean) => {
     if (spinning || next === american) return
@@ -465,6 +474,8 @@ export function Practice({ play }: { play: string | null }) {
   })
   const show = (panel: 'results' | 'tools') => setOpen(open === panel ? '' : panel)
 
+  // Play is empty for a moment while the table goes back to free play.
+  const labUrl = !play ? '/lab' : play === 'draft' ? '/lab?from=play' : saved.some(s => 's' + s.id === play) ? '/s/' + play.slice(1) : '/lab?from=' + play
   const samples: Sample[] = tries(cash).map(([name, bet]) => {
     const total = totalOf(bet), hit = new Set(bet.flatMap(c => byId.get(c.id)?.covers ?? [])).size
     return { name, chips: bet, off: total > wallet.balance, about: `${money(total)}, covers ${hit} of ${pockets}` }
@@ -529,7 +540,7 @@ export function Practice({ play }: { play: string | null }) {
       </Head>
       {error && <p className="mt-3 rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
       <div className="relative mt-3 grid items-start gap-6 min-[901px]:grid-cols-[300px_minmax(0,1fr)] xl:gap-12">
-        <div className="spinner relative grid sm:justify-items-center sm:gap-3.5" ref={top}>
+        <div className={`spinner ${skipped ? 'skipped' : ''} relative grid sm:justify-items-center sm:gap-3.5`} ref={top}>
           <Wheel american={american} turn={turn} rolling={spinning} quick={times > 1} result={result?.pocket} />
           {result && result.net > 0 && <div className="burst" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ '--a': i * 22.5 + 'deg', '--d': 130 + (i % 4) * 32 + 'px' } as CSSProperties} />)}</div>}
           <div className="choice flex" role="group" aria-label="Wheel type">
@@ -552,7 +563,7 @@ export function Practice({ play }: { play: string | null }) {
               <div className="flex flex-wrap gap-2.5">
                 {!broke && <button className="go" onClick={() => setBatch(undefined)}>{ready?.done ? 'What now?' : 'Keep playing'}</button>}
                 {broke && <StartWith id="run-start" label="Start again with" />}
-                {lesson && <Link className="btn" to={play === 'draft' ? '/lab?from=play' : play!.startsWith('s') && saved.some(s => 's' + s.id === play) ? '/s/' + play!.slice(1) : '/lab?from=' + play}>Compare with 2,000 sessions</Link>}
+                {lesson && <Link className="btn" to={labUrl}>Compare with 2,000 sessions</Link>}
               </div>
             </div>
           ) : review && lesson ? (
@@ -561,8 +572,8 @@ export function Practice({ play }: { play: string | null }) {
               <p>{outcome} {ready?.done}</p>
               <p>You're {tally.net > 0 ? `up ${money(tally.net)}` : tally.net < 0 ? `down ${money(-tally.net)}` : 'level'} after {tally.spins} spins, and your biggest bet was {money(tally.top)}. {odds ? `This strategy finishes ahead ${pct(odds.short)} of the time after ${LESSON_SPINS} spins and ${pct(odds.long)} after 200, on this wheel.` : 'A short run is mostly luck.'}</p>
               <div className="flex flex-wrap gap-2.5">
-                {!ready?.done && <button className="go" onClick={() => setCarryOn(true)}>Keep playing</button>}
-                <Link className={ready?.done ? 'btn go' : 'btn'} to={play === 'draft' ? '/lab?from=play' : play!.startsWith('s') && saved.some(s => 's' + s.id === play) ? '/s/' + play!.slice(1) : '/lab?from=' + play}>See 2,000 sessions</Link>
+                {!ready?.done && <button className="go" data-key="space" onClick={() => setCarryOn(true)}>Keep playing</button>}
+                <Link className={ready?.done ? 'btn go' : 'btn'} to={labUrl}>See 2,000 sessions</Link>
                 <button onClick={again}>Start over</button>
               </div>
             </div>
@@ -596,13 +607,13 @@ export function Practice({ play }: { play: string | null }) {
             </div>
             <div className="sm:hidden">{adjust}</div>
             <div className="launch">
-              <button className="go spin" disabled={spinning || !chips.length || !matches || review} onClick={spin}>{spinning ? 'Spinning' : 'Spin'}</button>
+              <button className="go spin" data-key="space" disabled={!spinning && (!chips.length || !matches || (review && !batch) || !!ready?.done)} onClick={() => { if (!spinning) void spin(); else if (land.current) { setSkipped(true); land.current() } }}>{spinning ? 'Skip' : 'Spin'}</button>
               <select aria-label="How many spins" title="How many spins" value={times} disabled={spinning} onChange={e => setTimes(Number(e.target.value))}>{TIMES.map(n => <option key={n} value={n}>×{n}</option>)}</select>
             </div>
-            {(undo.length > 0 || !!lesson || !last.length || chips.length > 0) && <button disabled={spinning || !undo.length} onClick={() => { setChips(undo[undo.length - 1]); setUndo(undo.slice(0, -1)) }}>Undo</button>}
+            {(undo.length > 0 || !!lesson || !last.length || chips.length > 0) && <button data-key="u" disabled={spinning || !undo.length} onClick={() => { setChips(undo[undo.length - 1]); setUndo(undo.slice(0, -1)) }}>Undo</button>}
             {!lesson && last.length > 0 && !chips.length
-              ? <button className={undo.length ? '' : 'again'} disabled={spinning || lastTotal > balance} onClick={() => edit(last)}>{undo.length ? 'Repeat' : 'Repeat bet'}</button>
-              : <button disabled={spinning || !chips.length} onClick={() => { edit([]); setFirst('') }}>Clear</button>}
+              ? <button data-key="r" className={undo.length ? '' : 'again'} disabled={spinning || lastTotal > balance} onClick={() => edit(last)}>{undo.length ? 'Repeat' : 'Repeat bet'}</button>
+              : <button data-key="c" disabled={spinning || !chips.length} onClick={() => { edit([]); setFirst('') }}>Clear</button>}
           </div>
           {!review && !broke && <div className="summary">
             {prefs.chance && priced.length > 0
@@ -612,7 +623,7 @@ export function Practice({ play }: { play: string | null }) {
               {prefs.chance && <button aria-expanded={open === 'results'} disabled={!priced.length} onClick={() => show('results')}>All results</button>}
               {lesson ? <>
                 {!matches && <button disabled={spinning || !orders.length} onClick={() => edit(orders)}>{chips.length ? 'Fix my bet' : 'Place it for me'}</button>}
-                <label className="auto"><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />Place every bet for me</label>
+                <label className="auto"><input type="checkbox" checked={auto} onChange={e => setPref('auto', e.target.checked)} />Place every bet for me</label>
               </> : <button aria-expanded={open === 'tools'} onClick={() => show('tools')}>Bet tools{spread !== 0 && <i className="dot" title="Neighbours or between is on" />}</button>}
             </div>
           </div>}

@@ -1,8 +1,8 @@
 import { useRef, useSyncExternalStore } from 'react'
 
-export type Prefs = { lines: boolean; outside: boolean; adjust: boolean; keep: boolean; chance: boolean; chips: number[] | null }
+export type Prefs = { lines: boolean; outside: boolean; adjust: boolean; keep: boolean; auto: boolean; coach: boolean; chance: boolean; chips: number[] | null }
 const KEY = 'chipsmarts-table'
-const DEFAULTS: Prefs = { lines: true, outside: true, adjust: true, keep: false, chance: true, chips: null }
+const DEFAULTS: Prefs = { lines: true, outside: true, adjust: true, keep: false, auto: true, coach: true, chance: true, chips: null }
 const CHIPS = [1, 2, 5, 10, 25, 50, 100, 500, 1000]
 const MOST_CHIPS = 6
 
@@ -23,7 +23,7 @@ function save(next: Prefs) {
   try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* storage is optional */ }
   listeners.forEach(f => f())
 }
-export const setPref = (key: 'keep', on: boolean) => save({ ...prefs, [key]: on })
+export const setPref = (key: 'keep' | 'auto' | 'coach', on: boolean) => save({ ...prefs, [key]: on })
 /** What the player has chosen to see on the practice table, remembered in this browser. */
 export const usePrefs = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f) }, () => prefs)
 
@@ -68,7 +68,7 @@ export function Customise({ suggested }: { suggested: number[] }) {
           <div className="flex flex-wrap gap-2.5">
             {CHIPS.map(c => <button type="button" key={c} className={`chip v${c}`} aria-pressed={chips.includes(c)} aria-label={`$${c} chip`} onClick={() => flip(c)}>{c}</button>)}
           </div>
-          <button type="button" className="mt-2 justify-self-start" onClick={() => save(DEFAULTS)}>Back to the standard table</button>
+          <button type="button" className="mt-2 justify-self-start" onClick={() => save({ ...DEFAULTS, auto: p.auto, coach: p.coach })}>Back to the standard table</button>
         </div>
       </dialog>
     </>

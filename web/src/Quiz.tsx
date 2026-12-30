@@ -18,7 +18,7 @@ export function Quiz() {
   if (!q) return (
     <div className="quiz">
       <p className="score"><b>{score} of {QUESTIONS.length}</b></p>
-      <p className="mt-3 text-lg text-soft">{score === QUESTIONS.length ? 'Perfect. You know the odds better than most people at the table.' : 'Every question is answered somewhere on this page. Have another look and beat your score.'}</p>
+      <p className="mt-3 text-lg text-soft">{score === QUESTIONS.length ? 'Perfect. You know the odds better than most people at the table.' : 'The other Learn tabs answer every question. Have a look, then beat your score.'}</p>
       <button className="go" onClick={() => { setAt(0); setScore(0); setPicked(undefined) }}>Play again</button>
     </div>
   )
@@ -28,12 +28,12 @@ export function Quiz() {
       <h3>{q.ask}</h3>
       <div className="options">
         {q.options.map((o, i) => (
-          <button key={o} disabled={picked !== undefined} className={picked === undefined ? '' : i === q.right ? 'right' : i === picked ? 'wrong' : ''}
+          <button key={o} data-key={i + 1} disabled={picked !== undefined} className={picked === undefined ? '' : i === q.right ? 'right' : i === picked ? 'wrong' : ''}
             onClick={() => { setPicked(i); if (i === q.right) setScore(score + 1) }}>{o}</button>
         ))}
       </div>
       <div className="why" aria-live="polite">
-        {picked !== undefined && <><p><b>{picked === q.right ? 'Right.' : 'Not quite.'}</b> {q.why}</p><button className="go" onClick={() => { setAt(at + 1); setPicked(undefined) }}>{at + 1 < QUESTIONS.length ? 'Next question' : 'See your score'}</button></>}
+        {picked !== undefined && <><p><b>{picked === q.right ? 'Right.' : 'Not quite.'}</b> {q.why}</p><button className="go" data-key="space" onClick={() => { setAt(at + 1); setPicked(undefined) }}>{at + 1 < QUESTIONS.length ? 'Next question' : 'See your score'}</button></>}
       </div>
     </div>
   )

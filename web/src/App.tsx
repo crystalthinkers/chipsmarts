@@ -10,11 +10,13 @@ import { Logo } from './Logo'
 import { Community, Mine } from './Library'
 import { Poker } from './Poker'
 import { Link, go, useUrl } from './router'
+import { listenForKeys } from './keys'
+import { Safety } from './Safety'
 import { Slots } from './Slots'
 import { VideoPoker } from './VideoPoker'
 import { WalletButton } from './wallet'
 
-const Missing = () => <section className="band"><h1>Page not found</h1><p className="mt-3 text-lg text-soft"><Link to="/">Go to the home page</Link></p></section>
+const Missing = () => <section className="band"><h1>Page not found</h1><p className="mt-3 text-lg text-soft">That link doesn't lead anywhere. Pick a game instead.</p><div className="mt-5 flex flex-wrap gap-2.5">{LINKS.map(([to, name]) => <Link key={to} className="btn" to={to}>{name}</Link>)}</div></section>
 
 const LINKS: [string, string][] = [['/', 'Roulette'], ['/blackjack', 'Blackjack'], ['/poker', 'Poker'], ['/video-poker', 'Video poker'], ['/baccarat', 'Baccarat'], ['/slots', 'Slots']]
 const TABS: [string, string, string][] = [
@@ -36,6 +38,10 @@ export function App() {
     api<User | null>('/me').then(setUser, () => setUser(null))
   }, [])
 
+  useEffect(listenForKeys, [])
+  // Going to another page closes whatever is open over this one.
+  useEffect(() => { document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d => d.close()) }, [url.href])
+
   const [, page, arg] = url.pathname.split('/')
   const signOut = async () => {
     await api('/logout', 'POST')
@@ -44,6 +50,9 @@ export function App() {
   }
 
   const here = page === '' ? '/' : page === 's' || page === 'mine' || page === 'lab' ? '/' : '/' + page
+  const title = LINKS.find(([to]) => to === here)?.[1], learning = url.searchParams.get('view') === 'learn'
+  const heading = page === 'mine' ? 'Saved strategies' : page === 'lab' || page === 's' ? 'Test a roulette strategy' : title ? (learning ? 'Learn ' + title.toLowerCase() : title) : ''
+  useEffect(() => { document.title = heading ? heading + ' | ChipSmarts' : 'ChipSmarts' }, [heading])
   let view
   if (page === '') view = <Home play={url.searchParams.get('play')} />
   else if (page === 'blackjack') view = <Blackjack />
@@ -71,7 +80,7 @@ export function App() {
         </div>
         <WalletButton />
       </nav>
-      <main>{['lab', 's', 'mine'].includes(page) && <header className="band hero slim"><Head title="Roulette" home="/" test /></header>}{view}</main>
+      <main>{['lab', 's', 'mine'].includes(page) && <header className="band hero slim"><Head title="Roulette" home="/" test /></header>}<Safety key={page}>{view}</Safety></main>
       <div className="tabs">
         {TABS.map(([to, name, d]) => <Link key={to} to={to} aria-current={here === to ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{name}</Link>)}
         <button type="button" aria-current={MORE.some(([to]) => to === here) ? 'page' : undefined} onClick={() => more.current?.showModal()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg>More</button>
