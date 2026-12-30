@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, pct } from './api'
-import { Card, Chips, Coach, Head, Meter, shuffle, usePace } from './cards'
+import { Card, Chips, Coach, CoachSwitch, Meter, shuffle, usePace } from './cards'
+import { Head, useLearn } from './Head'
 import { Broke, money, settle, useWallet } from './wallet'
 
 type Advice = { hand: string; win: number; tie: number; callEv: number; dealerPlays: number; call: boolean; why: string }
@@ -15,6 +16,7 @@ const LADDER: [string, string, string][] = [
 ]
 
 export function Poker() {
+  const learn = useLearn()
   const wallet = useWallet(), pace = usePace()
   const [phase, setPhase] = useState<Phase>('bet')
   const [ante, setAnte] = useState(0)
@@ -67,8 +69,9 @@ export function Poker() {
 
   return (
     <>
-      <header className="band hero">
-        <Head title="Play poker against the dealer" id="cash-poker" coach={coach} setCoach={setCoach} />
+      <header className={learn ? 'band hero slim' : 'band hero'}>
+        <Head title="Poker" home="/poker">{!learn && <CoachSwitch on={coach} set={setCoach} />}</Head>
+        {!learn && <>
         {error && <p className="mt-3 rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
         <div className="game">
           <div className="baize wine">
@@ -99,7 +102,7 @@ export function Poker() {
           </div>
         </div>
         {wallet.balance >= 1 && (
-          <div className="bar">
+          <div className="dock">
             {phase === 'bet' ? <>
               <Chips onPick={n => setAnte(ante + n)} off={n => (ante + n) * 3 > wallet.balance} />
               <button disabled={!ante} onClick={() => setAnte(0)}>Clear</button>
@@ -113,7 +116,9 @@ export function Poker() {
           </div>
         )}
         {phase === 'bet' && wallet.balance >= 1 && <p className="mt-2 text-[15px] text-soft">Keep enough for the call: your ante can be up to a third of your wallet.</p>}
+        </>}
       </header>
+      {learn && <>
       <section className="band white">
         <h2>Which hand beats which</h2>
         <p className="mt-3 text-lg text-soft">Strongest first, with what your ante pays when you win. The call bet always pays 1 to 1.</p>
@@ -128,6 +133,7 @@ export function Poker() {
         </div>
         <p className="mt-7 text-soft">This is Casino Hold'em, the version of Texas Hold'em you play against the house. With perfect choices the house keeps about 2.2% of your antes.</p>
       </section>
+      </>}
     </>
   )
 }

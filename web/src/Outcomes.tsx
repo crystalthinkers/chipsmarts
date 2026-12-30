@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { money } from './wallet'
 
-type Bet = { name: string; covers: string[]; pays: number; amount: number }
+export type Bet = { name: string; covers: string[]; pays: number; amount: number }
 type Row = { label: string; count: number; back: number; net: number }
 const SHOWN = 6
 const end = (net: number) => (net > 0 ? `Win ${money(net)}` : net < 0 ? `Lose ${money(-net)}` : 'Break even')
@@ -28,8 +28,15 @@ export function outcomes(bets: Bet[], pockets: string[]): Row[] {
   })
 }
 
+/** The best and worst of one spin, in a few words. */
+export function Gist({ bets, pockets }: { bets: Bet[]; pockets: string[] }) {
+  const rows = outcomes(bets, pockets), wins = rows.filter(r => r.net > 0), losses = rows.filter(r => r.net < 0)
+  const most = wins[0]?.net, least = wins[wins.length - 1]?.net, worst = losses[losses.length - 1]?.net
+  return <span>{!wins.length ? 'No result makes a profit' : `Win ${money(least)}${most > least ? ` to ${money(most)}` : ''}`}{worst ? `, ${wins.length ? 'or ' : ''}lose ${losses.length > 1 ? 'up to ' : ''}${money(-worst)}` : ''}</span>
+}
+
 /** What the next spin could pay: each result, its chance, and the money it leaves you with. */
-export function Outcomes({ bets, pockets }: { bets: Bet[]; pockets: string[] }) {
+export function Outcomes({ bets, pockets, paid }: { bets: Bet[]; pockets: string[]; paid: number }) {
   const [all, setAll] = useState(false)
   const rows = outcomes(bets, pockets), staked = bets.reduce((a, b) => a + b.amount, 0)
   const average = rows.reduce((a, r) => a + r.net * r.count, 0) / pockets.length
@@ -46,7 +53,7 @@ export function Outcomes({ bets, pockets }: { bets: Bet[]; pockets: string[] }) 
     </tr>
   )
   return (
-    <section className="outcomes" aria-label="What this bet can pay">
+    <section className="panel outcomes" aria-label="What this bet can pay">
       <table>
         <caption>If you spin with {money(staked)} on the table</caption>
         <thead><tr><th scope="col">Ball lands on</th><th scope="col">Chance</th><th scope="col">You get back</th><th scope="col">Win or lose</th></tr></thead>
@@ -61,7 +68,7 @@ export function Outcomes({ bets, pockets }: { bets: Bet[]; pockets: string[] }) 
           {fold && line(rows[rows.length - 1])}
         </tbody>
       </table>
-      <p>{rows.length > SHOWN && <button type="button" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length} results`}</button>}<span>Over many spins, this bet costs you about <b>${Math.abs(average).toFixed(2)}</b> a spin.</span></p>
+      <p>{rows.length > SHOWN && <button type="button" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length} results`}</button>}<span>Over many spins, this bet costs you about <b>${Math.abs(average).toFixed(2)}</b> a spin.{paid > 0 && <> The house edge on your spins so far comes to <b>${paid.toFixed(2)}</b>.</>}</span></p>
     </section>
   )
 }

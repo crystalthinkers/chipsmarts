@@ -3,8 +3,8 @@ import { api, coverText, getBuiltins, message, moveText, pct, STANDARD, type Adv
 import { between, flip, loadBets, MOST_SAVED, neighbours, saveBets, type Chip, type Spread } from './bets'
 import { PLAY } from './Lab'
 import { getMoney, plan, tray } from './money'
-import { Outcomes } from './Outcomes'
-import { Picker } from './Picker'
+import { Head } from './Head'
+import { Gist, Outcomes, type Bet } from './Outcomes'
 import { Customise, setPref, usePrefs } from './prefs'
 import { go, Link } from './router'
 import { canon, inside } from './table'
@@ -128,6 +128,7 @@ export function Practice({ play }: { play: string | null }) {
   const [factor, setFactor] = useState(2)
   const [undo, setUndo] = useState<Chip[][]>([])
   const [mine, setMine] = useState(loadBets)
+  const [open, setOpen] = useState<'' | 'results' | 'tools'>('')
   const [spread, setSpread] = useState<Spread>(0)
   const [first, setFirst] = useState('') // The first of two numbers, while a between bet waits for the second.
   const [carryOn, setCarryOn] = useState(false)
@@ -439,8 +440,12 @@ export function Practice({ play }: { play: string | null }) {
       <button className="bin" disabled={!chosen || spinning} aria-label={chosen ? `Remove the bet on ${byId.get(chosen)?.name}` : 'Remove bet'} title="Remove" onClick={() => clear(chosen!)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.2 10.5v5.5M13.8 10.5v5.5" /></svg></button>
     </div>
   )
-  const choices = [{ key: '', name: 'Free play' }, ...saved.map(s => ({ key: 's' + s.id, name: s.name })), ...classics]
-  const listed = choices.some(c => c.key === (play ?? ''))
+  const listed = !play || classics.some(c => c.key === play) || saved.some(s => 's' + s.id === play)
+  const priced: Bet[] = [...sums(bet)].flatMap(([id, amount]) => {
+    const s = byId.get(id)
+    return s ? [{ name: isNumber(id) ? s.label : s.name, covers: s.covers, pays: s.pays, amount }] : []
+  })
+  const show = (panel: 'results' | 'tools') => setOpen(open === panel ? '' : panel)
 
   /** Arrow keys move to the nearest spot in that direction, including the lines between numbers. */
   const step = (e: Key<HTMLElement>) => {
@@ -486,23 +491,26 @@ export function Practice({ play }: { play: string | null }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-        <h1 className="text-[clamp(28px,3.3vw,46px)]">Learn roulette before you risk a dollar</h1>
-        <div className="flex flex-wrap items-center gap-2.5"><StartWith id="cash" /><Customise suggested={tray(cash).chips} /></div>
-      </div>
-      <Picker list={choices} value={play ?? ''} extra={listed || !classics.length ? undefined : lesson?.name} pick={c => go(c.key ? '/?play=' + c.key : '/', true)}>
-        <Link className="btn" to="/lab?from=build">Make your own</Link>
-      </Picker>
+      <Head title="Roulette" home="/" test>
+        <select className="pick" aria-label="Strategy to play" value={play ?? ''} disabled={spinning} onChange={e => go(e.target.value === 'build' ? '/lab?from=build' : e.target.value ? '/?play=' + e.target.value : '/', e.target.value !== 'build')}>
+          <option value="">Free play</option>
+          {!listed && <option value={play!}>{lesson?.name ?? 'Your strategy'}</option>}
+          {saved.length > 0 && <optgroup label="Your strategies">{saved.map(s => <option key={s.id} value={'s' + s.id}>{s.name}</option>)}</optgroup>}
+          <optgroup label="Play a system with a coach">{classics.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}</optgroup>
+          <option value="build">Make your own…</option>
+        </select>
+        <Customise suggested={tray(cash).chips} />
+      </Head>
       {error && <p className="mt-3 rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
-      <div className="relative mt-3 grid items-center gap-6 min-[901px]:grid-cols-[300px_minmax(0,1fr)] xl:gap-12">
+      <div className="relative mt-3 grid items-start gap-6 min-[901px]:grid-cols-[300px_minmax(0,1fr)] xl:gap-12">
         <div className="spinner relative grid sm:justify-items-center sm:gap-3.5" ref={top}>
           <Wheel american={american} turn={turn} rolling={spinning} quick={times > 1} result={result?.pocket} />
           {result && result.net > 0 && <div className="burst" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ '--a': i * 22.5 + 'deg', '--d': 130 + (i % 4) * 32 + 'px' } as CSSProperties} />)}</div>}
           <div className="choice flex" role="group" aria-label="Wheel type">
-            <button aria-pressed={!american} disabled={spinning || (!!lesson && !fits(lesson, false))} onClick={() => swap(false)}>European<span className="max-sm:hidden">, 0</span></button>
-            <button aria-pressed={american} disabled={spinning || (!!lesson && !fits(lesson, true))} onClick={() => swap(true)}>American<span className="max-sm:hidden">, 0 and 00</span></button>
+            <button title="One zero" aria-pressed={!american} disabled={spinning || (!!lesson && !fits(lesson, false))} onClick={() => swap(false)}>European</button>
+            <button title="Zero and double zero, so every bet costs more" aria-pressed={american} disabled={spinning || (!!lesson && !fits(lesson, true))} onClick={() => swap(true)}>American</button>
           </div>
-          <div className="past flex min-h-7.5 flex-wrap items-center gap-2 text-[15px] text-soft sm:justify-center"><span>{past.length ? 'Last spins' : 'Your spins will show here'}</span>{past.map((n, i) => <i key={past.length - i} style={{ background: colour(n) }}>{n}</i>)}</div>
+          <div className="past flex min-h-7.5 flex-wrap items-center gap-2 text-[15px] text-soft sm:justify-center">{past.map((n, i) => <i key={past.length - i} style={{ background: colour(n) }}>{n}</i>)}</div>
         </div>
 
         <div className="grid gap-3">
@@ -537,14 +545,14 @@ export function Practice({ play }: { play: string | null }) {
               {spinning ? <><b>No more bets.</b> The ball is rolling.</>
                 : !ready ? 'Working out your next bet…'
                 : <>
-                  {outcome} {!rounds.length && <span className="block text-soft">{lesson.how}{/* Keeps its space while loading, so the table never jumps. */}<span className={odds ? '' : 'invisible'}> Finishes ahead {odds ? pct(odds.short) : '00%'} of the time after {LESSON_SPINS} spins, {odds ? pct(odds.long) : '00%'} after 200.</span></span>}
+                  {outcome} {!rounds.length && <span className="block text-soft">{lesson.how}</span>}
                   <b>Spin {ready.spin}{ready.spin <= LESSON_SPINS && ` of ${LESSON_SPINS}`}: put {orders.map(say).join(', ')}.</b> {over ? `That's more than the strategy bets on ${byId.get(over[0])?.name.toLowerCase()}. Undo to fix it.` : ready.why}
                 </>}
             </div>
           ) : (
             <p className="tip" aria-live="polite">
               {drag?.from && !drag.over ? <><b>Let go to remove this chip.</b></>
-                : !focus && !result && !spinning && !spreading ? <><b>Drag chips onto the table or tap a spot, then spin.</b> Drop on a line or corner to cover 2, 3, 4 or 6 numbers.</>
+                : !focus && !result && !spinning && !spreading ? <><b>Tap the table to place a chip, then spin.</b> Tap a line or corner to cover several numbers.</>
                 : spinning ? <><b>No more bets.</b> The ball is rolling.</>
                 : spreading && (first || !result) && (!isNumber(focus) || (typeof spread === 'string' && (!first || first === focus))) ? <><b>{typeof spread === 'number' ? 'Tap any number' : first ? 'Now tap the second number' : 'Tap the first number'}.</b> {typeof spread === 'number' ? `You'll bet ${money(value)} on it and on ${spread} each side of it on the wheel. Tap more numbers to add more.` : `You'll bet ${money(value)} on every number between the two, including both.`}</>
                 : preview && (first || !result) ? <><b>{typeof spread === 'number' ? `${seen.label} and ${spread} each side` : `${byId.get(first)!.label} to ${seen.label}`}:</b> {preview.length > 12 ? `${preview.length} numbers` : preview.join(', ')}. {preview.length * value > balance ? `Needs ${money(preview.length * value)}, and you have ${money(balance)} left.` : `${money(value)} each, ${money(preview.length * value)} in total.`}</>
@@ -553,7 +561,7 @@ export function Practice({ play }: { play: string | null }) {
                 : <><b>{seen.name}</b> covers {seen.covers.length} of {pockets} pockets, wins {((seen.covers.length / pockets) * 100).toFixed(1)}% of spins and pays {seen.pays} to 1.</>}
             </p>
           )}
-          {!review && !broke && <div className="flex-none max-sm:hidden">{adjust}</div>}
+          {!review && !broke && !lesson && chips.length > 0 && <div className="flex-none max-sm:hidden">{adjust}</div>}
           </div>
           <div className={outside ? 'felt' : 'felt inner'} onPointerLeave={e => e.pointerType === 'mouse' && setFocus(lesson ? '' : chips.length ? chips[chips.length - 1].id : focus)}>{shown.map(cell)}</div>
           <div className="controls items-center max-sm:grid sm:mt-0.5 sm:flex sm:flex-wrap sm:gap-2.5">
@@ -570,48 +578,51 @@ export function Practice({ play }: { play: string | null }) {
               ? <button className={undo.length ? '' : 'again'} disabled={spinning || lastTotal > balance} onClick={() => edit(last)}>{undo.length ? 'Repeat' : 'Repeat bet'}</button>
               : <button disabled={spinning || !chips.length} onClick={() => { edit([]); setFirst('') }}>Clear</button>}
           </div>
-          <div className="tries flex flex-wrap items-center gap-2 text-[15px] text-soft">
-            {lesson ? <>
-              <button disabled={spinning || !orders.length || review || matches} onClick={() => edit(orders)}>Place it for me</button>
-              <label className="auto"><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />Place every bet for me</label>
-            </> : prefs.quick && <>
-              <span>Try a bet:</span>
+          {!review && !broke && <div className="summary">
+            {prefs.chance && priced.length > 0
+              ? <p className="chance" aria-live="polite"><i style={{ '--p': (wins / pockets) * 100 + '%' } as CSSProperties} /><span><b>{((wins / pockets) * 100).toFixed(1)}%</b> chance to profit</span><Gist bets={priced} pockets={order(american)} /></p>
+              : <p className="text-soft">{prefs.chance && !lesson && 'Place a chip to see your chances.'}</p>}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {prefs.chance && <button aria-expanded={open === 'results'} disabled={!priced.length} onClick={() => show('results')}>All results</button>}
+              {lesson ? <>
+                <button disabled={spinning || !orders.length || matches} onClick={() => edit(orders)}>Place it for me</button>
+                <label className="auto"><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />Every time</label>
+              </> : <button aria-expanded={open === 'tools'} onClick={() => show('tools')}>Bet tools{spread !== 0 && <i className="dot" title="Neighbours or between is on" />}</button>}
+            </div>
+          </div>}
+          {!review && !broke && open === 'results' && prefs.chance && priced.length > 0 && <Outcomes pockets={order(american)} bets={priced} paid={tally.cost} />}
+          {!review && !broke && open === 'tools' && !lesson && <section className="panel tools" aria-label="Bet tools">
+            <div role="group" aria-label="Ready-made bets"><h3>Ready-made</h3><div>
               {tries(cash).map(([name, bet]) => <button key={name} disabled={spinning} onClick={() => {
-                if (bet.reduce((a, c) => a + c.amount, 0) > balance + staked) return
+                if (totalOf(bet) > wallet.balance) return
                 edit(bet); setFocus(bet[0].id)
               }}>{name}</button>)}
+            </div></div>
+            <div role="group" aria-label="Your bets"><h3>Your bets</h3><div>
               {mine.map((b, i) => b.every(c => byId.has(c.id)) && <span key={i} className="kept">
-                <button disabled={spinning || totalOf(b) > wallet.balance} title={b.map(c => `${money(c.amount)} on ${nameOf(c.id)}`).join(', ')} onClick={() => { edit(b); setFocus(b[0].id) }}>★ {titleOf(b)}, {money(totalOf(b))}</button>
+                <button disabled={spinning || totalOf(b) > wallet.balance} title={b.map(c => `${money(c.amount)} on ${nameOf(c.id)}`).join(', ')} onClick={() => { edit(b); setFocus(b[0].id) }}>{titleOf(b)}, {money(totalOf(b))}</button>
                 <button aria-label={`Remove saved bet ${titleOf(b)}`} title="Remove saved bet" onClick={() => keepBets(mine.filter((_, j) => j !== i))}>×</button>
               </span>)}
-              <button disabled={!chips.length || mine.length >= MOST_SAVED || mine.some(b => same(sums(b), placed))} title={mine.length >= MOST_SAVED ? `You can save ${MOST_SAVED} bets. Remove one first.` : 'Keep these bets for next time'} onClick={() => keepBets([...mine, [...placed].map(([id, amount]) => ({ id, amount }))])}>☆ Save bet</button>
-            </>}
-            {prefs.resize && !lesson && <><i className="basis-full max-sm:hidden" /><div className="scale" role="group" aria-label="Change every bet">
-              <span>All bets</span>
+              <button disabled={!chips.length || mine.length >= MOST_SAVED || mine.some(b => same(sums(b), placed))} title={mine.length >= MOST_SAVED ? `You can save ${MOST_SAVED} bets. Remove one first.` : 'Keep these bets for next time'} onClick={() => keepBets([...mine, [...placed].map(([id, amount]) => ({ id, amount }))])}>Save this bet</button>
+            </div></div>
+            <div role="group" aria-label="Change every bet"><h3>All bets</h3><div>
               <button disabled={spinning || !chips.length || same(sums(shrunk), placed)} aria-label={`Divide every bet by ${factor}`} onClick={() => edit(shrunk)}>÷{factor}</button>
-              <button disabled={spinning || !chips.length || grown.reduce((a, c) => a + c.amount, 0) > wallet.balance} aria-label={`Multiply every bet by ${factor}`} onClick={() => edit(grown)}>×{factor}</button>
-              <select aria-label="Multiply or divide by" title="Multiply or divide by" value={factor} onChange={e => setFactor(Number(e.target.value))}>{FACTORS.map(n => <option key={n} value={n}>by {n}</option>)}</select>
-            </div>
-            <button disabled={spinning || !chips.length || same(sums(flipped), placed)} title="Red to black, odd to even, low to high, and dozens or columns to the ones you left open. Numbers stay." onClick={() => edit(flipped)}>⇄ Flip</button>
-            <select className="spread" aria-label="Neighbours and between bets" title="Bet on several numbers with one tap" value={spread} disabled={spinning} onChange={e => { const v = e.target.value; setSpread((v === 'wheel' || v === 'count' ? v : Number(v)) as Spread); setFirst('') }}>
-              <option value={0}>Neighbours: off</option>
-              <optgroup label="Neighbours on the wheel">{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} each side</option>)}</optgroup>
-              <optgroup label="Between two numbers"><option value="wheel">Between: wheel</option><option value="count">Between: 1, 2, 3…</option></optgroup>
-            </select>
-            <label className="auto"><input type="checkbox" checked={prefs.keep} onChange={e => setPref('keep', e.target.checked)} />Keep bets after a spin</label></>}
-            {prefs.chance && bet.length > 0 && !review && <span className="chance" aria-live="polite"><i style={{ '--p': (wins / pockets) * 100 + '%' } as CSSProperties} /><b>{((wins / pockets) * 100).toFixed(1)}%</b> chance to profit</span>}
-          </div>
+              <button disabled={spinning || !chips.length || totalOf(grown) > wallet.balance} aria-label={`Multiply every bet by ${factor}`} onClick={() => edit(grown)}>×{factor}</button>
+              <select aria-label="Multiply or divide by" value={factor} onChange={e => setFactor(Number(e.target.value))}>{FACTORS.map(n => <option key={n} value={n}>by {n}</option>)}</select>
+              <button disabled={spinning || !chips.length || same(sums(flipped), placed)} title="Red to black, odd to even, low to high, and dozens or columns to the ones you left open. Numbers stay." onClick={() => edit(flipped)}>Flip to opposite</button>
+            </div></div>
+            <div role="group" aria-label="One tap on a number bets on"><h3>A tap bets on</h3><div>
+              <select className="spread" aria-label="One tap on a number bets on" value={spread} disabled={spinning} onChange={e => { const v = e.target.value; setSpread((v === 'wheel' || v === 'count' ? v : Number(v)) as Spread); setFirst('') }}>
+                <option value={0}>That number only</option>
+                <optgroup label="Neighbours on the wheel">{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>It and {n} each side on the wheel</option>)}</optgroup>
+                <optgroup label="Between two numbers"><option value="wheel">Everything between two, on the wheel</option><option value="count">Everything between two, 1, 2, 3…</option></optgroup>
+              </select>
+            </div></div>
+            <div role="group" aria-label="After a spin"><h3>After a spin</h3><div>
+              <label className="auto"><input type="checkbox" checked={prefs.keep} onChange={e => setPref('keep', e.target.checked)} />Keep my bets on the table</label>
+            </div></div>
+          </section>}
           {drag && <div ref={ghost} className={`flying ${drag.from ? '' : 'chip v' + drag.amount} ${drag.from && !drag.over ? 'leaving' : ''}`} aria-hidden="true">{drag.amount}</div>}
-          {prefs.chance && bet.length > 0 && !review && !broke && <Outcomes pockets={order(american)} bets={[...sums(bet)].flatMap(([id, amount]) => {
-            const s = byId.get(id)
-            return s ? [{ name: /^n\d+$/.test(id) ? s.label : s.name, covers: s.covers, pays: s.pays, amount }] : []
-          })} />}
-          {prefs.stats && <dl>
-            <div><dt>In your wallet</dt><dd>{money(balance)}</dd></div>
-            <div><dt>On the table</dt><dd>{money(staked)}</dd></div>
-            <div><dt>Won or lost</dt><dd className={wallet.balance > cash ? 'won' : ''}>{wallet.balance === cash ? money(0) : (wallet.balance > cash ? '+' : '−') + money(wallet.balance - cash)}</dd></div>
-            <div><dt>House edge so far</dt><dd>{tally.cost ? '−' : ''}${tally.cost.toFixed(2)}</dd></div>
-          </dl>}
         </div>
       </div>
     </>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, pct } from './api'
-import { Card, Chips, Coach, Head, Meter, shuffle, useChips, usePace } from './cards'
+import { Card, Chips, Coach, CoachSwitch, Meter, shuffle, useChips, usePace } from './cards'
+import { Head, useLearn } from './Head'
 import { Broke, money, settle, useWallet } from './wallet'
 
 type Side = 'player' | 'banker' | 'tie'
@@ -17,6 +18,7 @@ const points = (c: number) => (c % 13 === 12 ? 1 : c % 13 >= 8 ? 0 : (c % 13) + 
 const total = (cards: number[]) => cards.reduce((a, c) => a + points(c), 0) % 10
 
 export function Baccarat() {
+  const learn = useLearn()
   const wallet = useWallet(), pace = usePace(), chips = useChips()
   const [phase, setPhase] = useState<Phase>('bet')
   const [bets, setBets] = useState<Bets>(NONE)
@@ -85,8 +87,9 @@ export function Baccarat() {
 
   return (
     <>
-      <header className="band hero">
-        <Head title="Play baccarat and see every chance" id="cash-bac" coach={coach} setCoach={setCoach} />
+      <header className={learn ? 'band hero slim' : 'band hero'}>
+        <Head title="Baccarat" home="/baccarat">{!learn && <CoachSwitch on={coach} set={setCoach} />}</Head>
+        {!learn && <>
         {error && <p className="mt-3 rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
         <div className="game">
           <div className="baize navy">
@@ -108,14 +111,16 @@ export function Baccarat() {
           </div>
         </div>
         {wallet.balance >= 1 && (
-          <div className="bar">
+          <div className="dock">
             <Chips onPick={setChip} selected={chip} />
             <button disabled={phase !== 'bet' || !staked} onClick={() => setBets(NONE)}>Clear</button>
             <button className="go spin" disabled={phase === 'deal' || !staked || staked > wallet.balance} onClick={deal}>{phase === 'done' ? 'Same bet again' : `Deal${staked ? ` for ${money(staked)}` : ''}`}</button>
           </div>
         )}
         <p className="mt-2 text-[15px] text-soft">Choose a chip, then tap Player, Tie or Banker.</p>
+        </>}
       </header>
+      {learn && <>
       <section className="band white">
         <h2>Three bets, very different prices</h2>
         <p className="mt-3 text-lg text-soft">Exact odds for eight decks. A tie returns bets on Player and Banker.</p>
@@ -129,6 +134,7 @@ export function Baccarat() {
           <div><h3>Past results don't help</h3><p className="mt-2">Casinos show long lists of old results. A run of Banker wins tells you almost nothing about the next round, just like red in roulette.</p></div>
         </div>
       </section>
+      </>}
     </>
   )
 }

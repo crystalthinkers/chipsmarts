@@ -302,10 +302,10 @@ export function Lab({ user, id, from, share }: { user: User | null | undefined; 
 
   return (
     <section className="band white lab">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h1>{saved ? saved.name : (share && draft.name) || 'Test a strategy'}</h1><Link className="btn" to="/mine">Saved strategies</Link></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2>{saved ? saved.name : (share && draft.name) || 'What would 2,000 sessions do?'}</h2><Link className="btn" to="/mine">Saved strategies</Link></div>
       <p className="mt-3 text-lg text-soft">{share ? 'Someone shared this strategy with you. Change anything you like, then save your own copy.' : saved && STATIC ? 'Saved in this browser.' : saved
         ? <>By <Link to={'/u/' + saved.author}>{saved.author}</Link>. {own ? (saved.published ? 'Published.' : 'Private.') : 'Change anything you like, then save your own copy.'}</>
-        : 'Pick a system, move a slider and watch what happens over 2,000 sessions.'}</p>
+        : 'Pick a system, then change the money, the bet or the rules.'}</p>
       {(saved ? !own && saved.notes : share && draft.notes) && <p className="mt-3.5 whitespace-pre-wrap">{draft.notes}</p>}
       {!saved && !share && <Picker list={classics} value={base?.key} pick={start} extra={untouched ? undefined : 'Your rules'} />}
       <div className="mt-5 grid items-start gap-8 min-[901px]:grid-cols-[380px_minmax(0,1fr)] xl:gap-14">

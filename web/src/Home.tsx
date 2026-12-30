@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { api, getBuiltins, message, STANDARD, usd, type BetSize, type Builtin, type Compared, type Report } from './api'
 import { plan, round, useMoney } from './money'
+import { Head, useLearn } from './Head'
 import { Picker } from './Picker'
 import { Practice } from './Practice'
 import { Quiz } from './Quiz'
 import { Compare, Outcome } from './Results'
-import { Link } from './router'
-import { StartWith } from './wallet'
+import { go, Link, useUrl } from './router'
 
 const BETS: [string, number, number][] = [
   ['Red, black, odd, even, low or high', 18, 1],
@@ -18,8 +18,14 @@ const BETS: [string, number, number][] = [
   ['Straight up: one number', 1, 35],
 ]
 
+const TOPICS = [
+  { key: 'systems', name: 'Famous systems' }, { key: 'payouts', name: 'What bets pay' }, { key: 'wheels', name: 'Which wheel' },
+  { key: 'doubling', name: 'Doubling after a loss' }, { key: 'quiz', name: 'Quiz' },
+]
+
 export function Home({ play }: { play: string | null }) {
   const [list, setList] = useState<(Builtin & { wheels: Compared[] })[]>()
+  const learn = useLearn(), asked = useUrl().searchParams.get('topic'), topic = TOPICS.some(t => t.key === asked) ? asked! : 'systems'
   const [error, setError] = useState('')
   const [key, setKey] = useState('martingale')
   const cash = useMoney(), own = plan(cash)
@@ -27,6 +33,7 @@ export function Home({ play }: { play: string | null }) {
   const [wheel, setWheel] = useState('european')
   const shown = list?.find(b => b.key === key)
   useEffect(() => {
+    if (!learn) return // The table opens faster without playing every system first.
     const stop = new AbortController()
     const load = async () => {
       const classics = await getBuiltins()
@@ -37,7 +44,7 @@ export function Home({ play }: { play: string | null }) {
     }
     load().then(() => setError(''), e => !stop.signal.aborted && setError(message(e)))
     return () => stop.abort()
-  }, [cash])
+  }, [cash, learn])
 
   // The same system with smaller and larger opening bets.
   useEffect(() => {
@@ -51,22 +58,20 @@ export function Home({ play }: { play: string | null }) {
 
   return (
     <>
-      <header className="band hero">
-        <Practice play={play} />
+      <header className={learn ? 'band hero slim' : 'band hero'}>
+        {learn && <Head title="Roulette" home="/" test />}
+        <div hidden={learn}><Practice play={play} /></div>
       </header>
-
-      <section className="band white">
-        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-          <h2>Do the famous systems work?</h2>
-          <StartWith id="cash-systems" />
-        </div>
-        <p className="mt-3 text-lg text-soft">We played each one for 2,000 sessions of 200 spins, starting with {usd(cash)} and opening at {usd(own.openingBet)}. Each chip below is one session in a hundred.</p>
+      {learn && <section className="band white lesson-page">
+        <Picker list={TOPICS} value={topic} pick={t => go(`/?${play ? `play=${play}&` : ''}view=learn&topic=${t.key}`, true)} />
+        {topic === 'systems' ? <>
+        <h2>Do the famous systems work?</h2>
+        <p className="mt-3 text-lg text-soft">Each chip is one session in a hundred: 200 spins, starting with {usd(cash)} and opening at {usd(own.openingBet)}.</p>
         {error && <p className="rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
         {list && shown ? <>
-          <Picker list={list} value={shown.key} pick={b => setKey(b.key)} />
           <div className="system mt-5 grid items-center gap-x-16 gap-y-6 rounded-3xl bg-mist p-5 sm:p-10 md:grid-cols-2">
             <div>
-              <h3>{shown.name}</h3>
+              <select className="pick" aria-label="System" value={key} onChange={e => setKey(e.target.value)}>{list.map(b => <option key={b.key} value={b.key}>{b.name}</option>)}</select>
               <p>{shown.how}</p>
               <p className="text-soft">{shown.verdict}</p>
               <div className="flex flex-wrap gap-2.5"><Link className="btn go" to={'/?play=' + shown.key}>Play it with a coach</Link><Link className="btn" to={'/lab?from=' + shown.key}>Change it and test it</Link></div>
@@ -78,18 +83,12 @@ export function Home({ play }: { play: string | null }) {
               <Outcome stats={shown.wheels.find(w => w.key === wheel)!.stats} />
             </div>
           </div>
-          {sizes && <>
-            <h3 className="mt-9 mb-3">How big should your first bet be with {usd(cash)}?</h3>
+          {sizes && <details className="mt-5"><summary><b>How big should your first bet be?</b></summary><div className="fields">
             <Compare rows={sizes.map(s => ({ key: String(s.openingBet), name: usd(s.openingBet), stats: s.stats }))} on={String(own.openingBet)} first="Opening bet" />
-            <p className="mt-3 text-[15px] text-soft">{shown.name} over 200 spins on {wheel === 'american' ? 'an American' : 'a European'} wheel. Smaller bets cost less on average and make your money last longer.</p>
-          </>}
-          <h3 className="mt-9 mb-3">{shown.name} on each wheel</h3>
-          <Compare rows={shown.wheels} on={wheel} first="Wheel" chance />
-          <p className="mt-3 text-[15px] text-soft">Every system can be played on both wheels, and none was made to beat either one. The European wheel gives each of them better odds.</p>
+            <p className="text-[15px] text-soft">Smaller bets cost less on average and make your money last longer.</p>
+          </div></details>}
         </> : !error && <p className="mt-3 text-lg text-soft">Playing the sessions…</p>}
-      </section>
-
-      <section className="band white">
+        </> : topic === 'payouts' ? <>
         <h2>Bigger payouts, same cost</h2>
         <p className="mt-3 text-lg text-soft">Long shots pay more because they win less. On a European wheel every one of these bets costs you the same on average: $2.70 for each $100 you put down.</p>
         <div className="bets">
@@ -98,15 +97,15 @@ export function Home({ play }: { play: string | null }) {
             <div key={n}><span>{name}</span><div className="bar"><i style={{ width: (n / 18) * 100 + '%' }} /></div><b>{(n / 0.37).toFixed(1)}%</b><span>{(n / 0.38).toFixed(1)}%</span><span>pays {pays} to 1</span></div>
           ))}
         </div>
-        <h3>The wheel you choose changes the price</h3>
+        </> : topic === 'wheels' ? <>
+        <h2>The wheel you choose changes the price</h2>
+        <p className="mt-3 text-lg text-soft">This is what the house keeps on average. Every zero on the wheel makes each bet cost more.</p>
         <div className="mt-5 grid gap-7 leading-snug sm:grid-cols-3">
           <div><b className="mb-1 block font-display text-[clamp(38px,5.4vw,64px)] leading-none font-extrabold tracking-tight">$1.35</b>per $100 on a French table, for even-money bets, because zero returns half your stake</div>
           <div><b className="mb-1 block font-display text-[clamp(38px,5.4vw,64px)] leading-none font-extrabold tracking-tight">$2.70</b>per $100 on a European wheel with a single 0</div>
           <div><b className="mb-1 block font-display text-[clamp(38px,5.4vw,64px)] leading-none font-extrabold tracking-tight">$5.26</b>per $100 on an American wheel with 0 and 00</div>
         </div>
-      </section>
-
-      <section className="band yellow">
+        </> : topic === 'doubling' ? <>
         <h2>Why doubling after a loss runs out</h2>
         <p className="mt-3 text-lg text-soft">Start at $10 and an eighth straight loss takes your total to $2,550, all in pursuit of a $10 profit. In 200 spins on a European wheel, the chance of a losing run that long is about 37%.</p>
         <div className="streak">
@@ -114,18 +113,11 @@ export function Home({ play }: { play: string | null }) {
             <div key={i}><span>Spin {i + 1}</span><s style={{ width: 2 ** i / 1.28 + '%' }} /><b>{usd(10 * 2 ** i)}</b></div>
           ))}
         </div>
-      </section>
-
-      <section className="band white">
+        </> : <>
         <h2>Six questions before you play</h2>
         <Quiz />
-      </section>
-
-      <section className="band own">
-        <h2>Have a system of your own?</h2>
-        <p className="mt-3 text-lg text-soft">Set the rules, from what you bet on to when you walk away, and see what would happen over 2,000 sessions.</p>
-        <Link className="btn go" to="/lab?from=build">Test your strategy</Link>
-      </section>
+        </>}
+      </section>}
     </>
   )
 }

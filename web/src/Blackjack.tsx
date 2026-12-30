@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, pct } from './api'
-import { Card, Chips, Coach, Head, Meter, shuffle, usePace } from './cards'
+import { Card, Chips, Coach, CoachSwitch, Meter, shuffle, usePace } from './cards'
+import { Head, useLearn } from './Head'
 import { Broke, money, settle, signed, useWallet } from './wallet'
 
 type Move = 'hit' | 'stand' | 'double' | 'split'
@@ -22,6 +23,7 @@ function count(cards: number[]) {
 const natural = (cards: number[]) => cards.length === 2 && count(cards).total === 21
 
 export function Blackjack() {
+  const learn = useLearn()
   const wallet = useWallet(), pace = usePace()
   const [rules, setRules] = useState({ dealerHitsSoft17: false, sixToFive: false })
   const [phase, setPhase] = useState<Phase>('bet')
@@ -139,8 +141,9 @@ export function Blackjack() {
 
   return (
     <>
-      <header className="band hero">
-        <Head title="Play blackjack with a coach" id="cash-bj" coach={coach} setCoach={setCoach} />
+      <header className={learn ? 'band hero slim' : 'band hero'}>
+        <Head title="Blackjack" home="/blackjack">{!learn && <CoachSwitch on={coach} set={setCoach} />}</Head>
+        {!learn && <>
         {error && <p className="mt-3 rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
         <div className="game">
           <div className="baize green">
@@ -183,7 +186,7 @@ export function Blackjack() {
           </div>
         </div>
         {wallet.balance >= 1 && (
-          <div className="bar">
+          <div className="dock">
             {phase === 'bet' ? <>
               <Chips onPick={n => setBet(bet + n)} off={n => bet + n > wallet.balance} />
               <button disabled={!bet} onClick={() => setBet(0)}>Clear</button>
@@ -196,7 +199,9 @@ export function Blackjack() {
             ))}
           </div>
         )}
+        </>}
       </header>
+      {learn && <>
 
       <section className="band white">
         <h2>The best move for every hand</h2>
@@ -226,6 +231,7 @@ export function Blackjack() {
           <div><h3>Doubling after a loss</h3><p className="mt-2">Raising your bets doesn't change the odds here any more than it does in roulette. The moves you make are what count.</p></div>
         </div>
       </section>
+      </>}
     </>
   )
 }

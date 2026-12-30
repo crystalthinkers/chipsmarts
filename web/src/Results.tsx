@@ -58,11 +58,11 @@ export function Compare({ rows, on, first, chance }: { rows: Compared[]; on: str
 export function Results({ report, settings, name, hideKey }: { report: Report; settings: Settings; name: string; hideKey?: string }) {
   const s = report.stats
   const figures: [string, string][] = [
-    [pct(s.winChance, 1), 'chance to win a spin'],
-    [pct(s.houseEdge, 2), 'house edge on each dollar'],
-    [usd(s.averageWagered), 'bet in total, on average'],
     [usd(s.medianFinish), 'typical finish'],
     [`${usd(s.lowFinish)} to ${usd(s.highFinish)}`, 'range of the middle 80%'],
+    [pct(s.houseEdge, 2), 'house edge on each dollar'],
+    [pct(s.winChance, 1), 'chance to win a spin'],
+    [usd(s.averageWagered), 'bet in total, on average'],
     [usd(s.topBet), 'top bet in 9 of 10 sessions'],
   ]
   const rows = [{ key: 'you', name, stats: s }, ...report.compare.filter(c => c.key !== hideKey)].sort((a, b) => b.stats.ahead - a.stats.ahead)
@@ -70,25 +70,30 @@ export function Results({ report, settings, name, hideKey }: { report: Report; s
     <>
       <h2 className="verdict text-[clamp(22px,2.6vw,30px)] leading-tight">{Math.round(s.ahead * 100)} of 100 sessions finish ahead, yet the average session costs {usd(s.averageCost)}</h2>
       <Outcome stats={s} />
-      <div className="grid grid-cols-2 gap-4 border-t border-rule pt-4 text-[15px] leading-tight text-soft sm:grid-cols-3">{figures.map(([a, b]) => <div key={b}><b className="block text-[21px] text-ink">{a}</b>{b}</div>)}</div>
-      <h3>Forty nights at the table</h3>
+      <div className="grid grid-cols-2 gap-4 border-t border-rule pt-4 text-[15px] leading-tight text-soft sm:grid-cols-3">{figures.slice(0, 3).map(([a, b]) => <div key={b}><b className="block text-[21px] text-ink">{a}</b>{b}</div>)}</div>
+      <details><summary><b>Forty nights at the table</b></summary><div className="fields">
       <Paths paths={report.paths} settings={settings} />
       <p className="text-[15px] text-soft">40 of the 2,000 sessions. Blue lines finish ahead, red lines finish level or behind.</p>
 
-      <h3>One session, spin by spin</h3>
+      </div></details>
+      <details><summary><b>One session, spin by spin</b></summary><div className="fields">
       <div className="chips">
         {report.sample.map((c, i) => (
           <div key={i}><b style={{ background: colour(c.pocket), outlineColor: colour(c.pocket) }}>{c.pocket}</b>bet {usd(c.stake)}<br />{c.net > 0 ? 'won ' + usd(c.net) : c.net < 0 ? 'lost ' + usd(-c.net) : 'level'}</div>
         ))}
       </div>
 
-      <h3>European or American wheel?</h3>
+      </div></details>
+      <details><summary><b>European or American wheel?</b></summary><div className="fields">
       <Compare rows={report.wheels.map(w => (w.key === settings.wheel ? { ...w, stats: s } : w))} on={settings.wheel} first="Wheel" chance />
       <p className="text-[15px] text-soft">The same strategy at every wheel that offers its bets. The extra 00 lowers your chance on every spin.</p>
 
-      <h3>Against the classics</h3>
+      </div></details>
+      <details><summary><b>Against the classics</b></summary><div className="fields">
       <Compare rows={rows} on="you" first="Strategy" />
       <p className="text-[15px] text-soft">Average cost is the house edge multiplied by the average amount bet. Percentages come from random simulation and move by a point or two between runs.</p>
+      </div></details>
+      <details><summary><b>More numbers</b></summary><div className="fields grid grid-cols-2 text-[15px] leading-tight text-soft sm:grid-cols-3">{figures.slice(3).map(([a, b]) => <div key={b}><b className="block text-[21px] text-ink">{a}</b>{b}</div>)}</div></details>
     </>
   )
 }

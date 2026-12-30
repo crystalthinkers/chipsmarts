@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, pct } from './api'
-import { BetSize, bigSeed, Card, cardName, Coach, Head, Launch, Meter, RunCard, shuffle, tally, usePace } from './cards'
+import { BetSize, bigSeed, Card, cardName, Coach, CoachSwitch, Launch, Meter, RunCard, shuffle, tally, usePace } from './cards'
+import { Head, useLearn } from './Head'
 import { Broke, getWallet, money, settle, settleMany, useWallet } from './wallet'
 
 type Hold = { keep: boolean[]; back: number; win: number }
@@ -18,6 +19,7 @@ const same = (a: boolean[], b: boolean[]) => a.every((x, i) => x === b[i])
 const ask = <T,>(body: object, signal?: AbortSignal) => api<T>('/game', 'POST', body, signal)
 
 export function VideoPoker() {
+  const learn = useLearn()
   const wallet = useWallet(), pace = usePace()
   const [phase, setPhase] = useState<Phase>('bet')
   const [bet, setBet] = useState(1)
@@ -88,8 +90,9 @@ export function VideoPoker() {
 
   return (
     <>
-      <header className="band hero">
-        <Head title="Play video poker with every choice priced" id="cash-video" coach={coach} setCoach={setCoach} />
+      <header className={learn ? 'band hero slim' : 'band hero'}>
+        <Head title="Video poker" home="/video-poker">{!learn && <CoachSwitch on={coach} set={setCoach} />}</Head>
+        {!learn && <>
         {error && <p className="mt-3 rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
         <div className="game">
           <div className="baize plum">
@@ -131,7 +134,7 @@ export function VideoPoker() {
           </div>
         </div>
         {wallet.balance >= 1 || phase === 'hold' ? (
-          <div className="bar">
+          <div className="dock">
             {phase === 'hold' ? <>
               {coach && <button className="move" disabled={!advice || same(keep, best!.keep)} onClick={() => setKeep(best!.keep)}>Hold the best</button>}
               <button className="go spin" disabled={!advice || busy} onClick={draw}>{swaps ? `Draw ${swaps}` : 'Keep all five'}</button>
@@ -142,7 +145,9 @@ export function VideoPoker() {
           </div>
         ) : null}
         {phase !== 'hold' && wallet.balance >= 1 && <p className="mt-2 text-[15px] text-soft">Choose ×10 or more and the coach plays every hand for you.</p>}
+        </>}
       </header>
+      {learn && <>
       <section className="band white">
         <h2>The pay table decides the price</h2>
         <p className="mt-3 text-lg text-soft">Two machines can look identical and cost very different amounts. Check what one bet pays for a full house and a flush.</p>
@@ -161,6 +166,7 @@ export function VideoPoker() {
           <div><h3>Chase only the good draws</h3><p className="mt-2">Four cards to a flush are worth it. Four to a straight with a gap in the middle usually aren't, unless at least three are high cards.</p></div>
         </div>
       </section>
+      </>}
     </>
   )
 }

@@ -1,8 +1,8 @@
 import { useRef, useSyncExternalStore } from 'react'
 
-export type Prefs = { lines: boolean; outside: boolean; adjust: boolean; resize: boolean; keep: boolean; quick: boolean; chance: boolean; stats: boolean; chips: number[] | null }
+export type Prefs = { lines: boolean; outside: boolean; adjust: boolean; keep: boolean; chance: boolean; chips: number[] | null }
 const KEY = 'chipsmarts-table'
-const DEFAULTS: Prefs = { lines: true, outside: true, adjust: true, resize: true, keep: false, quick: true, chance: true, stats: true, chips: null }
+const DEFAULTS: Prefs = { lines: true, outside: true, adjust: true, keep: false, chance: true, chips: null }
 const CHIPS = [1, 2, 5, 10, 25, 50, 100, 500, 1000]
 const MOST_CHIPS = 6
 
@@ -33,10 +33,7 @@ const BETS: [keyof Prefs, string, string][] = [
 ]
 const TOOLS: [keyof Prefs, string, string][] = [
   ['adjust', 'Increase and decrease', 'Minus and plus buttons for the selected bet'],
-  ['resize', 'Change all bets', 'Multiply, divide or flip every bet at once, and bet on neighbours'],
-  ['quick', 'Quick bets', 'Ready-made bets to try'],
-  ['chance', 'Chances and payouts', 'What each result would pay, and how likely it is'],
-  ['stats', 'Running totals', 'Play money, winnings and house edge'],
+  ['chance', 'Chances and payouts', 'Your chance to profit, and what each result pays'],
 ]
 
 /** suggested: the chips that suit the player's money, used until they choose their own. */
@@ -56,8 +53,8 @@ export function Customise({ suggested }: { suggested: number[] }) {
   }
   return (
     <>
-      <button type="button" className="customise" onClick={() => box.current?.showModal()}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" /></svg>Customise
+      <button type="button" className="customise" aria-label="Table settings" title="Table settings" onClick={() => box.current?.showModal()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" /></svg>
       </button>
       <dialog ref={box} aria-labelledby="customise-title" onClick={e => e.target === e.currentTarget && e.currentTarget.close()}>
         <div className="sheet">

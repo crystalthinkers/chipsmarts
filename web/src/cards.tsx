@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { usePrefs } from './prefs'
 import { tray } from './money'
-import { Line, money, StartWith, useWallet } from './wallet'
+import { Line, money, useWallet } from './wallet'
 
 /** Cards are 0 to 51: card % 13 is the rank from two up to ace, and card / 13 is the suit. */
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']
@@ -60,17 +60,8 @@ export function Chips({ onPick, off, selected }: { onPick: (n: number) => void; 
   )
 }
 
-export function Head({ title, id, coach, setCoach }: { title: string; id: string; coach?: boolean; setCoach?: (on: boolean) => void }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-      <h1 className="text-[clamp(28px,3.3vw,46px)]">{title}</h1>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <StartWith id={id} />
-        {setCoach && <label className="auto"><input type="checkbox" checked={coach} onChange={e => setCoach(e.target.checked)} />Coach me</label>}
-      </div>
-    </div>
-  )
-}
+/** Turns the coach's advice on or off. */
+export const CoachSwitch = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => <label className="auto"><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} />Coach</label>
 
 /** The coach's box beside a table. */
 export const Coach = ({ children, tone }: { children: ReactNode; tone?: 'good' | 'bad' }) => <aside className={`coach ${tone ?? ''}`} aria-live="polite">{children}</aside>

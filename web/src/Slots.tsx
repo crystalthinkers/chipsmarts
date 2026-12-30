@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, pct } from './api'
-import { BetSize, bigSeed, Coach, Head, Launch, Meter, RunCard, tally, usePace } from './cards'
+import { BetSize, bigSeed, Coach, Launch, Meter, RunCard, tally, usePace } from './cards'
+import { Head, useLearn } from './Head'
 import { Broke, getWallet, money, settle, settleMany, useWallet } from './wallet'
 
 type Prize = { name: string; pays: number; chance: number; back: number }
@@ -52,6 +53,7 @@ function Beam({ slices, slice, stopped, bet }: { slices: number[]; slice: number
 }
 
 export function Slots() {
+  const learn = useLearn()
   const wallet = useWallet(), pace = usePace()
   const [odds, setOdds] = useState<Odds>()
   const [bet, setBet] = useState(1)
@@ -127,8 +129,9 @@ export function Slots() {
 
   return (
     <>
-      <header className="band hero">
-        <Head title="Spin a jackpot slot that shows its odds" id="cash-slots" />
+      <header className={learn ? 'band hero slim' : 'band hero'}>
+        <Head title="Slots" home="/slots" />
+        {!learn && <>
         {error && <p className="mt-3 rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
         <div className="game">
           <div className="cabinet">
@@ -173,8 +176,10 @@ export function Slots() {
             ) : <Coach><h2>Where each $1 goes</h2>{parts.map(([n, s], i) => <Meter key={n} name={n} share={s} best={i === 3} note={i === 3 ? 'kept on average' : i === 2 ? 'mostly from very rare wins' : 'paid back on average'} />)}</Coach>}
           </div>
         </div>
-        {(wallet.balance >= 1 || busy) && <div className="bar"><BetSize bet={bet} setBet={setBet} off={busy} /><Launch times={times} setTimes={setTimes} label={busy ? 'Spinning' : 'Spin'} many="How many spins" busy={busy} off={bet > wallet.balance} onGo={go} /></div>}
+        {(wallet.balance >= 1 || busy) && <div className="dock"><BetSize bet={bet} setBet={setBet} off={busy} /><Launch times={times} setTimes={setTimes} label={busy ? 'Spinning' : 'Spin'} many="How many spins" busy={busy} off={bet > wallet.balance} onGo={go} /></div>}
+        </>}
       </header>
+      {learn && <>
       <section className="band white">
         <h2>How long until the Grand?</h2>
         <p className="mt-3 text-lg text-soft">Keep betting $1 until the harbour fills. This uses its own money, not your wallet.</p>
@@ -199,6 +204,7 @@ export function Slots() {
         </div>
         <p className="mt-7 text-soft">Harbour Riches is our own machine, so we can show its exact odds. Real slots rarely show theirs, and they differ from one machine to the next.</p>
       </section>
+      </>}
     </>
   )
 }

@@ -31,7 +31,7 @@ export function Mine({ user }: { user: User | null | undefined }) {
   }, [user])
   return (
     <section className="band white min-h-[60vh]">
-      <h1>My strategies</h1>
+      <h2>Saved strategies</h2>
       {user === null && <p className="mt-3 text-lg text-soft"><Link to="/account">Sign in</Link> to see the strategies you've saved.</p>}
       {error && <p className="rounded-lg bg-red-100 px-3.5 py-2.5 font-semibold text-red-900" role="alert">{error}</p>}
       {items && (items.length ? <List items={items} mine /> : <p className="mt-3 text-lg text-soft">Nothing saved yet. Build a strategy, name it and it will wait for you here.</p>)}
