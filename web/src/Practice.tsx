@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { api, coverText, getBuiltins, message, moveText, STANDARD, usd, type Advice, type Builtin, type Draft, type Saved, type Settings } from './api'
+import { api, coverText, getBuiltins, message, moveText, pct, STANDARD, usd, type Advice, type Builtin, type Draft, type Report, type Saved, type Settings } from './api'
 import { PLAY } from './Lab'
 import { Picker } from './Picker'
 import { go, Link } from './router'
@@ -89,6 +89,7 @@ export function Practice({ play }: { play: string | null }) {
   const [rounds, setRounds] = useState<string[]>([])
   const [advice, setAdvice] = useState<Advice>()
   const [auto, setAuto] = useState(false)
+  const [odds, setOdds] = useState<{ short: number; long: number }>()
   const [carryOn, setCarryOn] = useState(false)
   const [error, setError] = useState('')
   const timer = useRef(0)
@@ -141,6 +142,17 @@ export function Practice({ play }: { play: string | null }) {
     return () => stop.abort()
   }, [lesson, rounds, american])
 
+  // How often this strategy finishes ahead after the lesson, and after a full session.
+  useEffect(() => {
+    setOdds(undefined)
+    if (!lesson) return
+    const stop = new AbortController()
+    const ahead = (spins: number) =>
+      api<Report>('/simulate', 'POST', { strategy: lesson.strategy, settings: { ...lesson.settings, wheel: american ? 'american' : 'european', spins } }, stop.signal).then(r => r.stats.ahead)
+    Promise.all([ahead(LESSON_SPINS), ahead(200)]).then(([short, long]) => setOdds({ short, long }), () => {}) // The lesson works without it.
+    return () => stop.abort()
+  }, [lesson, american])
+
   const table = useMemo(() => spots(american), [american])
   const byId = useMemo(() => new Map(table.map(s => [s.id, s])), [table])
   const pockets = order(american).length
@@ -157,6 +169,11 @@ export function Practice({ play }: { play: string | null }) {
   const matches = !lesson || (orders.length > 0 && same(placed, target))
   const review = !!lesson && !spinning && ((rounds.length >= LESSON_SPINS && !carryOn) || !!ready?.done)
   const over = lesson && [...placed].find(([id, n]) => n > (target.get(id) ?? 0))
+
+  // Share of pockets where the bet on the table, or the one the coach asks for, makes a profit.
+  const bet = chips.length ? chips : orders
+  const cost = bet.reduce((a, c) => a + c.amount, 0)
+  const wins = order(american).filter(p => bet.reduce((a, c) => a + (byId.get(c.id)?.covers.includes(p) ? c.amount * (byId.get(c.id)!.pays + 1) : 0), 0) > cost + 1e-9).length
 
   useEffect(() => {
     if (auto && ready && !ready.done && !spinning) setChips(orders)
@@ -239,7 +256,7 @@ export function Practice({ play }: { play: string | null }) {
             <div className="lesson" role="status">
               <h2 className="text-[26px]">{ready?.done ? 'Time to stop' : `${LESSON_SPINS} spins of ${lesson.name} done`}</h2>
               <p>{outcome} {ready?.done}</p>
-              <p>You're {tally.net > 0 ? `up ${money(tally.net)}` : tally.net < 0 ? `down ${money(-tally.net)}` : 'level'} after {tally.spins} spins, and your biggest bet was {money(tally.top)}. A short run is mostly luck. Test it over 2,000 sessions to see what usually happens.</p>
+              <p>You're {tally.net > 0 ? `up ${money(tally.net)}` : tally.net < 0 ? `down ${money(-tally.net)}` : 'level'} after {tally.spins} spins, and your biggest bet was {money(tally.top)}. {odds ? `This strategy finishes ahead ${pct(odds.short)} of the time after ${LESSON_SPINS} spins and ${pct(odds.long)} after 200, on this wheel.` : 'A short run is mostly luck.'}</p>
               <div className="flex flex-wrap gap-2.5">
                 {!ready?.done && <button className="go" onClick={() => setCarryOn(true)}>Keep playing</button>}
                 <Link className={ready?.done ? 'btn go' : 'btn'} to={play === 'draft' ? '/lab?from=play' : play!.startsWith('s') && saved.some(s => 's' + s.id === play) ? '/s/' + play!.slice(1) : '/lab?from=' + play}>See 2,000 sessions</Link>
@@ -251,8 +268,8 @@ export function Practice({ play }: { play: string | null }) {
               {spinning ? <><b>No more bets.</b> The ball is rolling.</>
                 : !ready ? 'Working out your next bet…'
                 : <>
-                  {outcome} {!rounds.length && <span className="block text-soft">{lesson.how}</span>}
-                  <b>Spin {ready.spin}: put {orders.map(say).join(', ')}.</b> {over ? `That's more than the strategy bets on ${byId.get(over[0])?.name.toLowerCase()}. Undo to fix it.` : ready.why}
+                  {outcome} {!rounds.length && <span className="block text-soft">{lesson.how}{odds && ` Finishes ahead ${pct(odds.short)} of the time after ${LESSON_SPINS} spins, ${pct(odds.long)} after 200.`}</span>}
+                  <b>Spin {ready.spin}{ready.spin <= LESSON_SPINS && ` of ${LESSON_SPINS}`}: put {orders.map(say).join(', ')}.</b> {over ? `That's more than the strategy bets on ${byId.get(over[0])?.name.toLowerCase()}. Undo to fix it.` : ready.why}
                 </>}
             </div>
           ) : (
@@ -270,7 +287,6 @@ export function Practice({ play }: { play: string | null }) {
             {lesson ? <>
               <button disabled={spinning || !orders.length || review || matches} onClick={() => setChips(orders)}>Place it for me</button>
               <label className="auto"><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />Place every bet for me</label>
-              {!review && <span className="ml-auto">Spin {Math.min(rounds.length + 1, LESSON_SPINS)}{rounds.length < LESSON_SPINS && ` of ${LESSON_SPINS}`}</span>}
             </> : <>
               <span>Try a bet:</span>
               {TRIES.map(([name, bet]) => <button key={name} disabled={spinning} onClick={() => {
@@ -278,6 +294,7 @@ export function Practice({ play }: { play: string | null }) {
                 setChips(bet); setResult(undefined); setFocus(bet[0].id)
               }}>{name}</button>)}
             </>}
+            {bet.length > 0 && !review && <span className="chance" aria-live="polite"><i style={{ '--p': (wins / pockets) * 100 + '%' } as CSSProperties} /><b>{((wins / pockets) * 100).toFixed(1)}%</b> chance to win</span>}
           </div>
           <div className="controls mt-0.5 flex flex-wrap items-center gap-2.5">
             <div className="mr-1.5 flex gap-2 max-sm:w-full" role="group" aria-label="Chip value">

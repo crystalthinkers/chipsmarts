@@ -17,7 +17,8 @@ export type Stats = Record<
 >
 export type Builtin = { key: string; name: string; how: string; verdict: string; strategy: Strategy }
 export type SampleSpin = { pocket: string; stake: number; net: number; bankroll: number }
-export type Report = { stats: Stats; paths: [number, number][][]; sample: SampleSpin[]; compare: { key: string; name: string; stats: Stats }[] }
+export type Compared = { key: string; name: string; stats: Stats }
+export type Report = { stats: Stats; paths: [number, number][][]; sample: SampleSpin[]; compare: Compared[]; wheels: Compared[] }
 export type Draft = { name: string; notes: string; strategy: Strategy; settings: Settings }
 export type Saved = Draft & { id: number; author: string; stats: Stats; published: boolean; updated: number }
 export type Advice = { spin: number; bets: { cover: string; amount: number }[]; why: string; bankroll: number; done: string | null }

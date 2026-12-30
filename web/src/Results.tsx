@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { pct, usd, type Report, type Settings, type Stats } from './api'
+import { pct, usd, type Compared, type Report, type Settings, type Stats } from './api'
 import { colour } from './Wheel'
 
 export function Outcome({ stats }: { stats: Stats }) {
@@ -40,6 +40,21 @@ function Paths({ paths, settings }: { paths: Report['paths']; settings: Settings
   )
 }
 
+export function Compare({ rows, on, first, chance }: { rows: Compared[]; on: string; first: string; chance?: boolean }) {
+  return (
+    <div className={chance ? 'cmp five' : 'cmp'}>
+      <div className="h"><span>{first}</span><span>Finish ahead</span>{chance && <span>Win a spin</span>}<span>Go broke</span><span>Average cost</span></div>
+      {rows.map(r => (
+        <div key={r.key} className={r.key === on ? 'on' : ''}>
+          <span>{r.name}</span>
+          <div className="bar"><i style={{ width: r.stats.ahead * 100 + '%' }} /><em className={r.stats.ahead > 0.3 ? 'in' : ''}>{pct(r.stats.ahead)}</em></div>
+          {chance && <span>{pct(r.stats.winChance, 1)}</span>}<span>{pct(r.stats.broke)}</span><span>{usd(r.stats.averageCost)}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function Results({ report, settings, name, hideKey }: { report: Report; settings: Settings; name: string; hideKey?: string }) {
   const s = report.stats
   const figures: [string, string][] = [
@@ -67,17 +82,12 @@ export function Results({ report, settings, name, hideKey }: { report: Report; s
         ))}
       </div>
 
+      <h3>European or American wheel?</h3>
+      <Compare rows={report.wheels.map(w => (w.key === settings.wheel ? { ...w, stats: s } : w))} on={settings.wheel} first="Wheel" chance />
+      <p className="text-[15px] text-soft">The same strategy at every wheel that offers its bets. The extra 00 lowers your chance on every spin.</p>
+
       <h3>Against the classics</h3>
-      <div className="cmp">
-        <div className="h"><span>Strategy</span><span>Finish ahead</span><span>Go broke</span><span>Average cost</span></div>
-        {rows.map(r => (
-          <div key={r.key} className={r.key === 'you' ? 'on' : ''}>
-            <span>{r.name}</span>
-            <div className="bar"><i style={{ width: r.stats.ahead * 100 + '%' }} /><em className={r.stats.ahead > 0.3 ? 'in' : ''}>{pct(r.stats.ahead)}</em></div>
-            <span>{pct(r.stats.broke)}</span><span>{usd(r.stats.averageCost)}</span>
-          </div>
-        ))}
-      </div>
+      <Compare rows={rows} on="you" first="Strategy" />
       <p className="text-[15px] text-soft">Average cost is the house edge multiplied by the average amount bet. Percentages come from random simulation and move by a point or two between runs.</p>
     </>
   )

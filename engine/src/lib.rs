@@ -143,6 +143,8 @@ pub struct Report {
     pub sample: Vec<SampleSpin>,
     /// The classic systems at the same settings.
     pub compare: Vec<Compared>,
+    /// This strategy on each wheel that offers its bets.
+    pub wheels: Vec<Compared>,
 }
 
 #[derive(Serialize)]
@@ -485,7 +487,12 @@ pub fn simulate(s: &Strategy, o: &Settings, seed: u64) -> Report {
         }
     });
     let compare = builtins().into_iter().map(|b| Compared { key: b.key, name: b.name, stats: quick_stats(&b.strategy, o, &mut rng) }).collect();
-    Report { stats: stats(s, o, &pay, &mut rng), paths, sample, compare }
+    let wheels = [("european", "European, one zero", Wheel::European), ("french", "French, half back on zero", Wheel::French), ("american", "American, 0 and 00", Wheel::American)]
+        .into_iter()
+        .filter(|(_, _, wheel)| s.check_wheel(*wheel).is_ok())
+        .map(|(key, name, wheel)| Compared { key, name, stats: quick_stats(s, &Settings { wheel, ..o.clone() }, &mut rng) })
+        .collect();
+    Report { stats: stats(s, o, &pay, &mut rng), paths, sample, compare, wheels }
 }
 
 pub fn builtins() -> Vec<Builtin> {
@@ -667,6 +674,17 @@ mod tests {
             let r = session(&s, &o, &pay, &mut rng, |_, _, _, _, _| {});
             assert!((900.0..=1100.0).contains(&r.bankroll));
         }
+    }
+
+    #[test]
+    fn compares_the_wheels_a_strategy_can_use() {
+        let r = simulate(&get("flat"), &Settings::default(), 5);
+        let chance: Vec<f64> = r.wheels.iter().map(|w| w.stats.win_chance).collect();
+        assert_eq!(chance, [18.0 / 37.0, 18.0 / 37.0, 18.0 / 38.0]);
+        let mut s = get("flat");
+        s.legs[0].cover = "n00".into();
+        let r = simulate(&s, &Settings { wheel: Wheel::American, ..Settings::default() }, 5);
+        assert_eq!(r.wheels.iter().map(|w| w.key).collect::<Vec<_>>(), ["american"]);
     }
 
     #[test]

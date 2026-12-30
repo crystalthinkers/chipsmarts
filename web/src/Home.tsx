@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { api, getBuiltins, message, STANDARD, usd, type Builtin, type Report, type Stats } from './api'
+import { api, getBuiltins, message, STANDARD, usd, type Builtin, type Compared, type Report } from './api'
 import { Picker } from './Picker'
 import { Practice } from './Practice'
 import { Quiz } from './Quiz'
-import { Outcome } from './Results'
+import { Compare, Outcome } from './Results'
 import { Link } from './router'
 
 const BETS: [string, number, number][] = [
@@ -17,15 +17,18 @@ const BETS: [string, number, number][] = [
 ]
 
 export function Home({ play }: { play: string | null }) {
-  const [list, setList] = useState<(Builtin & { stats: Stats })[]>()
+  const [list, setList] = useState<(Builtin & { wheels: Compared[] })[]>()
   const [error, setError] = useState('')
   const [key, setKey] = useState('martingale')
+  const [wheel, setWheel] = useState('european')
   const shown = list?.find(b => b.key === key)
   useEffect(() => {
     const load = async () => {
       const classics = await getBuiltins()
-      const report = await api<Report>('/simulate', 'POST', { strategy: classics[0].strategy, settings: STANDARD })
-      setList(classics.map(b => ({ ...b, stats: report.compare.find(c => c.key === b.key)!.stats })))
+      const run = (wheel: string) => api<Report>('/simulate', 'POST', { strategy: classics[0].strategy, settings: { ...STANDARD, wheel } })
+      const [eu, us] = await Promise.all([run('european'), run('american')])
+      const at = (r: Report, key: string) => r.compare.find(c => c.key === key)!.stats
+      setList(classics.map(b => ({ ...b, wheels: [{ key: 'european', name: 'European, 0', stats: at(eu, b.key) }, { key: 'american', name: 'American, 0 and 00', stats: at(us, b.key) }] })))
     }
     load().catch(e => setError(message(e)))
   }, [])
@@ -50,8 +53,16 @@ export function Home({ play }: { play: string | null }) {
               <p className="text-soft">{shown.verdict}</p>
               <div className="flex flex-wrap gap-2.5"><Link className="btn go" to={'/?play=' + shown.key}>Play it with a coach</Link><Link className="btn" to={'/lab?from=' + shown.key}>Change it and test it</Link></div>
             </div>
-            <Outcome stats={shown.stats} />
+            <div className="grid gap-4">
+              <div className="choice flex" role="group" aria-label="Wheel type">
+                {shown.wheels.map(w => <button key={w.key} aria-pressed={w.key === wheel} onClick={() => setWheel(w.key)}>{w.name}</button>)}
+              </div>
+              <Outcome stats={shown.wheels.find(w => w.key === wheel)!.stats} />
+            </div>
           </div>
+          <h3 className="mt-9 mb-3">{shown.name} on each wheel</h3>
+          <Compare rows={shown.wheels} on={wheel} first="Wheel" chance />
+          <p className="mt-3 text-[15px] text-soft">Every system can be played on both wheels, and none was made to beat either one. The European wheel gives each of them better odds.</p>
         </> : !error && <p className="mt-3 text-lg text-soft">Playing the sessions…</p>}
       </section>
 
@@ -59,8 +70,9 @@ export function Home({ play }: { play: string | null }) {
         <h2>Bigger payouts, same cost</h2>
         <p className="mt-3 text-lg text-soft">Long shots pay more because they win less. On a European wheel every one of these bets costs you the same on average: $2.70 for each $100 you put down.</p>
         <div className="bets">
+          <div className="text-[15px] text-soft"><span>Chance to win a spin</span><span /><span>European</span><span>American</span><span /></div>
           {BETS.map(([name, n, pays]) => (
-            <div key={n}><span>{name}</span><div className="bar"><i style={{ width: (n / 18) * 100 + '%' }} /></div><b>{(n / 0.37).toFixed(1)}%</b><span>pays {pays} to 1</span></div>
+            <div key={n}><span>{name}</span><div className="bar"><i style={{ width: (n / 18) * 100 + '%' }} /></div><b>{(n / 0.37).toFixed(1)}%</b><span>{(n / 0.38).toFixed(1)}%</span><span>pays {pays} to 1</span></div>
           ))}
         </div>
         <h3>The wheel you choose changes the price</h3>
