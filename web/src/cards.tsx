@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { usePrefs } from './prefs'
 import { tray } from './money'
-import { StartWith, useWallet } from './wallet'
+import { Line, money, StartWith, useWallet } from './wallet'
 
 /** Cards are 0 to 51: card % 13 is the rank from two up to ace, and card / 13 is the suit. */
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']
@@ -78,4 +78,56 @@ export const Coach = ({ children, tone }: { children: ReactNode; tone?: 'good' |
 /** One labelled bar in the coach's box. */
 export function Meter({ name, share, note, best }: { name: string; share: number; note: string; best?: boolean }) {
   return <div className={best ? 'meter best' : 'meter'}><span>{name}</span><i><s style={{ width: Math.max(0, Math.min(1, share)) * 100 + '%' }} /></i><b>{(share * 100).toFixed(0)}%</b><small>{note}</small></div>
+}
+
+/** A random seed for the engine, up to 53 bits. */
+export const bigSeed = () => { const [a, b] = crypto.getRandomValues(new Uint32Array(2)); return a * 2 ** 21 + (b >>> 11) }
+
+const TIMES = [1, 10, 50, 100, 500]
+/** The main button with a "how many rounds" picker attached. */
+export function Launch({ times, setTimes, label, many, busy, off, onGo }: { times: number; setTimes: (n: number) => void; label: string; many: string; busy?: boolean; off?: boolean; onGo: () => void }) {
+  return (
+    <div className="launch">
+      <button className="go spin" disabled={busy || off} onClick={onGo}>{label}</button>
+      <select aria-label={many} title={many} value={times} disabled={busy} onChange={e => setTimes(Number(e.target.value))}>{TIMES.map(n => <option key={n} value={n}>×{n}</option>)}</select>
+    </div>
+  )
+}
+
+const BETS = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000]
+/** Steps the bet up and down through round amounts. */
+export function BetSize({ bet, setBet, off }: { bet: number; setBet: (n: number) => void; off?: boolean }) {
+  const { balance } = useWallet(), up = BETS.find(b => b > bet), down = [...BETS].reverse().find(b => b < bet)
+  return (
+    <div className="adjust" role="group" aria-label="Bet size">
+      <button aria-label="Smaller bet" disabled={off || !down} onClick={() => setBet(down!)}>−</button>
+      <span><b>{money(bet)}</b>a round</span>
+      <button aria-label="Bigger bet" disabled={off || !up || up > balance} onClick={() => setBet(up!)}>+</button>
+    </div>
+  )
+}
+
+/** The result of many rounds in one go. */
+export function RunCard({ title, points, stats, note, children }: { title: string; points: number[]; stats: [string, string][]; note?: string; children: ReactNode }) {
+  return (
+    <div className="lesson" role="status">
+      <h2 className="text-[26px]">{title}</h2>
+      <Line points={points} start={points[0]} />
+      <div className="grid grid-cols-2 gap-3 text-[15px] leading-tight text-soft">{stats.map(([a, b]) => <div key={b}><b className="block text-[20px] text-ink">{a}</b>{b}</div>)}</div>
+      {note && <p>{note}</p>}
+      <div className="flex flex-wrap gap-2.5">{children}</div>
+    </div>
+  )
+}
+/** Adds up a run from what each bet of 1 paid, stopping when the wallet can't cover the next bet. */
+export function tally(pays: number[], bet: number, balance: number) {
+  const points = [balance], nets: number[] = []
+  for (const p of pays) {
+    const left = points[points.length - 1]
+    if (left < bet) break
+    const net = Math.round((p - 1) * bet * 100) / 100
+    nets.push(net)
+    points.push(Math.round((left + net) * 100) / 100)
+  }
+  return { points, nets, net: Math.round((points[points.length - 1] - balance) * 100) / 100, high: Math.max(...points), low: Math.min(...points) }
 }

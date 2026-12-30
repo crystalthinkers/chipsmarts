@@ -5,6 +5,8 @@ pub mod blackjack;
 mod coach;
 mod games;
 pub mod holdem;
+pub mod slot;
+pub mod video;
 pub use games::{game, GameReply, GameRequest};
 pub use coach::{coach, play_on, Advice, Run};
 

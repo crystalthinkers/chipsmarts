@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Account } from './Account'
 import { api, STATIC, type User } from './api'
 import { Baccarat } from './Baccarat'
@@ -9,20 +9,27 @@ import { Logo } from './Logo'
 import { Community, Mine } from './Library'
 import { Poker } from './Poker'
 import { Link, go, useUrl } from './router'
+import { Slots } from './Slots'
+import { VideoPoker } from './VideoPoker'
 import { WalletButton } from './wallet'
 
 const Missing = () => <section className="band"><h1>Page not found</h1><p className="mt-3 text-lg text-soft"><Link to="/">Go to the home page</Link></p></section>
 
-const LINKS: [string, string][] = [['/', 'Roulette'], ['/blackjack', 'Blackjack'], ['/poker', 'Poker'], ['/baccarat', 'Baccarat'], ['/lab', 'Test a strategy'], ['/mine', 'Saved']]
+const LINKS: [string, string][] = [['/', 'Roulette'], ['/blackjack', 'Blackjack'], ['/poker', 'Poker'], ['/video-poker', 'Video poker'], ['/baccarat', 'Baccarat'], ['/slots', 'Slots'], ['/lab', 'Test a strategy']]
 const TABS: [string, string, string][] = [
   ['/', 'Roulette', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v5M12 16v5M3 12h5M16 12h5M12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z'],
   ['/blackjack', 'Blackjack', 'M8 3h10a2 2 0 0 1 2 2v12M4 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM10 11v6M7.500 14h5'],
   ['/poker', 'Poker', 'M12 3C7 8 4 10.500 4 14a4 4 0 0 0 7 2.500L9 21h6l-2-4.500A4 4 0 0 0 20 14c0-3.500-3-6-8-11z'],
-  ['/baccarat', 'Baccarat', 'M12 3l7 9-7 9-7-9z'],
-  ['/lab', 'Test', 'M4 20V10M10 20V4M16 20v-8M21 20H3'],
+  ['/slots', 'Slots', 'M3 5h15v14H3zM8 5v14M13 5v14M18 11h2.500V6'],
+]
+
+const MORE: [string, string, string][] = [
+  ['/video-poker', 'Video poker', 'Keep the best cards and draw once'], ['/baccarat', 'Baccarat', 'Back the Player or the Banker'],
+  ['/lab', 'Test a strategy', 'Try a roulette system over 2,000 sessions'], ['/mine', 'Saved', 'Your own roulette strategies'],
 ]
 
 export function App() {
+  const more = useRef<HTMLDialogElement>(null)
   const url = useUrl()
   const [user, setUser] = useState<User | null | undefined>()
   useEffect(() => {
@@ -41,6 +48,8 @@ export function App() {
   if (page === '') view = <Home play={url.searchParams.get('play')} />
   else if (page === 'blackjack') view = <Blackjack />
   else if (page === 'poker') view = <Poker />
+  else if (page === 'video-poker') view = <VideoPoker />
+  else if (page === 'slots') view = <Slots />
   else if (page === 'baccarat') view = <Baccarat />
   else if (page === 'lab' || page === 's') view = <Lab key={url.pathname + url.search} user={user} id={page === 's' ? Number(arg) : undefined} from={url.searchParams.get('from')} share={url.searchParams.get('share')} />
   else if (page === 'mine') view = <Mine user={user} />
@@ -55,7 +64,8 @@ export function App() {
       <nav>
         <Link to="/" className="logo"><Logo />ChipSmarts</Link>
         <div className={STATIC ? 'links' : ''}>
-          {LINKS.filter(([to]) => to !== '/mine' || user).map(([to, name]) => <Link key={to} to={to} aria-current={here === to ? 'page' : undefined}>{name}</Link>)}
+          {LINKS.map(([to, name]) => <Link key={to} to={to} aria-current={here === to || (to === '/lab' && here === '/mine') ? 'page' : undefined}>{name}</Link>)}
+          {!STATIC && user && <Link to="/mine">Saved</Link>}
           {!STATIC && <Link to="/community">Community</Link>}
           {STATIC ? null : user ? <button className="text" onClick={signOut}>Sign out {user.username}</button> : <Link to="/account">Sign in</Link>}
         </div>
@@ -64,7 +74,14 @@ export function App() {
       <main>{view}</main>
       <div className="tabs">
         {TABS.map(([to, name, d]) => <Link key={to} to={to} aria-current={here === to ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{name}</Link>)}
+        <button type="button" aria-current={MORE.some(([to]) => to === here) ? 'page' : undefined} onClick={() => more.current?.showModal()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg>More</button>
       </div>
+      <dialog ref={more} aria-labelledby="more-title" onClick={e => e.target === e.currentTarget && e.currentTarget.close()}>
+        <div className="sheet">
+          <header><h2 id="more-title" className="text-[27px]">More games and tools</h2><button type="button" className="go" onClick={() => more.current?.close()}>Done</button></header>
+          <div className="more">{MORE.filter(([to]) => to !== '/mine' || user).map(([to, name, about]) => <div key={to} onClick={() => more.current?.close()}><Link to={to} aria-current={here === to ? 'page' : undefined}><b>{name}</b>{about}</Link></div>)}</div>
+        </div>
+      </dialog>
       <footer>
         <p>ChipSmarts is for education and entertainment. No real money is played here. For adults of legal gambling age.</p>
         <p>If gambling has stopped being fun, help is free. British Columbia: Gambling Support BC, 1-888-795-6111. United States: 1-800-GAMBLER.</p>

@@ -6,8 +6,10 @@ Learn casino games on play-money tables, with the real odds beside you. React fr
 - **Blackjack**: the chance of winning for each move, and a full best-move chart.
 - **Poker** (Casino Hold'em, against the dealer): exact odds after the flop.
 - **Baccarat**: exact eight-deck odds for every bet.
+- **Video poker** (Jacks or Better): all 32 ways to play each hand priced over every possible draw, and up to 500 hands played perfectly.
+- **Harbour Riches**: an original jackpot slot with Mini, Minor, Major and Grand prizes and exact odds for each.
 
-One session wallet follows the player through all four games. No real money is involved.
+One session wallet follows the player through every game. No real money is involved.
 
 It runs in two ways from the same code:
 
@@ -68,7 +70,7 @@ Before opening sign-ups to the public, add rate limiting by IP address at the pr
 
 ## Layout
 
-- `engine/`: blackjack, poker and baccarat odds, wheel, strategy rules, simulator and tests
+- `engine/`: card game and slot odds, wheel, strategy rules, simulator and tests
 - `wasm/`: runs the engine inside a web page
 - `server/src/auth.rs`: accounts and sessions
 - `server/src/api.rs`: simulation, saved strategies, public library
@@ -87,7 +89,7 @@ Before opening sign-ups to the public, add rate limiting by IP address at the pr
 | `POST /api/simulate` | Run a strategy: `{ strategy, settings }` |
 | `POST /api/sizes` | Compare opening bets: `{ strategy, settings, openings }` |
 | `POST /api/run` | Follow a strategy through many spins: `{ strategy, settings, pockets, from }` |
-| `POST /api/game` | Odds and advice for blackjack, poker and baccarat |
+| `POST /api/game` | Odds, advice and rounds for the card games and the slot |
 | `POST /api/coach` | The next bet and why: `{ strategy, settings, pockets }` |
 | `GET, POST /api/strategies` | List or save your own |
 | `GET, PUT, DELETE /api/strategies/{id}` | Open, change or delete one |

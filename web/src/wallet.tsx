@@ -1,7 +1,7 @@
 import { useRef, useState, useSyncExternalStore } from 'react'
 
-export type Game = 'roulette' | 'blackjack' | 'poker' | 'baccarat'
-const GAMES: Game[] = ['roulette', 'blackjack', 'poker', 'baccarat']
+export type Game = 'roulette' | 'blackjack' | 'poker' | 'video poker' | 'baccarat' | 'slots'
+const GAMES: Game[] = ['roulette', 'blackjack', 'poker', 'video poker', 'baccarat', 'slots']
 type Score = { rounds: number; net: number }
 export type Wallet = { start: number; balance: number; rounds: number; points: number[]; high: number; low: number; games: Record<Game, Score> }
 
@@ -81,7 +81,7 @@ export function StartWith({ id, label = 'Start with' }: { id: string; label?: st
 }
 
 export function Line({ points, start }: { points: number[]; start: number }) {
-  const w = 400, h = 130, top = Math.max(...points, start) * 1.08, low = Math.min(...points, start) * 0.92, span = top - low || 1
+  const w = 400, h = 130, most = Math.max(...points, start), least = Math.min(...points, start), pad = (most - least) * 0.06 || 1, low = least - pad, span = most - least + 2 * pad
   const x = (i: number) => (points.length < 2 ? 0 : (i / (points.length - 1)) * (w - 12)) + 6, y = (v: number) => h - 8 - ((v - low) / span) * (h - 16)
   const last = points[points.length - 1], tone = last < start ? 'var(--color-chip)' : 'var(--color-win)'
   return (
