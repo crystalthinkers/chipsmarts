@@ -1,3 +1,5 @@
+import { canon, inside } from './table'
+
 export type Step = { op: 'same' } | { op: 'reset' } | { op: 'percent'; by: number } | { op: 'units'; by: number }
 export type Progression =
   | { type: 'rules'; onLoss: Step; onWin: Step; resetAfterWins: number; resetAfterLosses: number }
@@ -62,18 +64,19 @@ export const pct = (x: number, digits = 0) =>
   x > 0 && x < 0.01 && !digits ? '<1%' : x < 1 && x > 0.99 && !digits ? '>99%' : (x * 100).toFixed(digits) + '%'
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-const SIX = ['1 to 6', '7 to 12', '13 to 18', '19 to 24', '25 to 30', '31 to 36']
-export const COVERS: [string, string][] = [
-  ['red', 'Red'], ['black', 'Black'], ['odd', 'Odd'], ['even', 'Even'], ['low', '1 to 18'], ['high', '19 to 36'],
-  ['dozen1', 'First dozen'], ['dozen2', 'Second dozen'], ['dozen3', 'Third dozen'],
-  ['col1', 'First column'], ['col2', 'Second column'], ['col3', 'Third column'],
-  ...SIX.map((s, i): [string, string] => ['six' + (i + 1), 'Six line ' + s]),
-  ...Array.from({ length: 37 }, (_, i): [string, string] => ['n' + i, 'Number ' + i]),
-  ['n00', 'Number 00'],
-  ['first5', 'First five (0, 00, 1, 2, 3)'],
+const GROUPS: Record<number, string> = { 6: 'Six numbers', 4: 'Four numbers', 3: 'Three numbers', 2: 'Two numbers' }
+const table = (american: boolean): [string, string, string][] => [
+  ...([['red', 'Red'], ['black', 'Black'], ['odd', 'Odd'], ['even', 'Even'], ['low', '1 to 18'], ['high', '19 to 36']] as const).map(([k, n]): [string, string, string] => [k, n, 'Half the numbers']),
+  ...['First', 'Second', 'Third'].map((w, i): [string, string, string] => ['dozen' + (i + 1), w + ' dozen', 'Twelve numbers']),
+  ...['First', 'Second', 'Third'].map((w, i): [string, string, string] => ['col' + (i + 1), w + ' column', 'Twelve numbers']),
+  ...inside(american).map((b): [string, string, string] => [b.id, b.name, GROUPS[b.numbers.length]]).sort((a, b) => b[0].split('-').length - a[0].split('-').length),
+  ...(american ? [['first5', 'First five (0, 00, 1, 2, 3)', 'Zero bets'], ['n00', 'Number 00', 'One number']] as [string, string, string][] : []),
+  ...Array.from({ length: 37 }, (_, i): [string, string, string] => ['n' + i, 'Number ' + i, 'One number']),
 ]
-export const AMERICAN_ONLY = new Set(['n00', 'first5'])
-const coverName = new Map(COVERS)
+/** Every bet as [cover, name, group], for each kind of table. */
+export const COVERS = { american: table(true), european: table(false) }
+const names = new Map([...COVERS.american, ...COVERS.european].map(([k, n]) => [k, n]))
+const coverName = { get: (cover: string) => names.get(canon(cover)) }
 
 const step = (s: Step) =>
   s.op === 'same' ? 'keep the same bet'

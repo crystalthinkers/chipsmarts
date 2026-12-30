@@ -35,6 +35,7 @@ impl Wheel {
 pub struct Leg {
     /// red, black, odd, even, low, high, dozen1-3, col1-3, six1-6 or n0-n36.
     /// American wheels also have n00 and first5 (0, 00, 1, 2, 3).
+    /// Splits, streets, corners and six lines list their numbers: n17-20, n1-2-4-5.
     pub cover: String,
     pub share: f64,
 }
@@ -156,7 +157,38 @@ pub struct Builtin {
     pub strategy: Strategy,
 }
 
+/// The numbers of a split, street, corner, six line or zero bet such as n1-2-4-5, if the table has it.
+fn inside(name: &str) -> Option<Vec<usize>> {
+    let list = name.strip_prefix('n')?;
+    if !list.contains('-') {
+        return None;
+    }
+    // Bets that touch a zero, for either wheel.
+    match list {
+        "0-1" | "0-2" | "0-3" | "0-1-2" | "0-2-3" | "0-1-2-3" => return list.split('-').map(|n| n.parse().ok()).collect(),
+        "0-00" => return Some(vec![0, DOUBLE_ZERO]),
+        "00-2" => return Some(vec![DOUBLE_ZERO, 2]),
+        "00-3" => return Some(vec![DOUBLE_ZERO, 3]),
+        "00-2-3" => return Some(vec![DOUBLE_ZERO, 2, 3]),
+        "0-00-2" => return Some(vec![0, DOUBLE_ZERO, 2]),
+        _ => {}
+    }
+    let numbers: Vec<usize> = list.split('-').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+    let first = numbers[0];
+    if first == 0 || numbers.iter().any(|&n| n > 36) {
+        return None;
+    }
+    let at = |steps: &[usize]| numbers.len() == steps.len() && numbers.iter().zip(steps).all(|(n, s)| *n == first + s);
+    let row_start = first % 3 == 1;
+    let has_next = first % 3 != 0;
+    let legal = at(&[0, 3]) || (has_next && (at(&[0, 1]) || at(&[0, 1, 3, 4]))) || (row_start && (at(&[0, 1, 2]) || at(&[0, 1, 2, 3, 4, 5])));
+    legal.then_some(numbers)
+}
+
 fn covers(name: &str, p: usize) -> bool {
+    if let Some(numbers) = inside(name) {
+        return numbers.contains(&p);
+    }
     match name {
         "n0" => return p == 0,
         "n00" => return p == DOUBLE_ZERO,
@@ -249,6 +281,10 @@ impl Strategy {
     pub fn check_wheel(&self, wheel: Wheel) -> Result<(), String> {
         if self.needs_american() && wheel != Wheel::American {
             return Err("Bets on 00 need the American wheel. Change the wheel or the bet.".into());
+        }
+        // The 00 sits between these numbers and 0 on an American table.
+        if wheel == Wheel::American && self.legs.iter().any(|l| matches!(l.cover.as_str(), "n0-3" | "n0-2-3" | "n0-1-2-3")) {
+            return Err("An American table doesn't have that bet, because 00 sits beside 3. Change the wheel or the bet.".into());
         }
         Ok(())
     }
@@ -716,6 +752,35 @@ mod tests {
         assert!(sizes[0].stats.broke < sizes[1].stats.broke && sizes[1].stats.broke < sizes[2].stats.broke);
         assert!(bet_sizes(&get("flat"), &Settings::default(), &[5000.0], 9).is_err());
         assert!(bet_sizes(&get("flat"), &Settings::default(), &[], 9).is_err());
+    }
+
+    #[test]
+    fn inside_bets_follow_the_layout() {
+        let numbers: Vec<String> = std::iter::once("0".to_string()).chain(std::iter::once("00".into())).chain((1..=36).map(|n| n.to_string())).collect();
+        let mut pairs = 0;
+        for (i, a) in numbers.iter().enumerate() {
+            pairs += numbers[i + 1..].iter().filter(|b| inside(&format!("n{a}-{b}")).is_some()).count();
+        }
+        // 57 splits between numbers, 5 on a zero, and 0 with 00.
+        assert_eq!(pairs, 57 + 5 + 1);
+        for ok in ["n1-2-3", "n34-35-36", "n1-2-4-5", "n32-33-35-36", "n31-32-33-34-35-36", "n4-5-6-7-8-9"] {
+            assert!(inside(ok).is_some(), "{ok}");
+        }
+        for bad in ["n3-4", "n1-3", "n36-39", "n2-3-4", "n3-4-6-7", "n34-35-37-38", "n2-3-4-5-6-7", "n1-", "n2-1", "n1-1"] {
+            assert!(inside(bad).is_none() && !(0..38).any(|p| covers(bad, p)), "{bad}");
+        }
+        let edge = |cover: &str, wheel| {
+            let legs = [Leg { cover: cover.into(), share: 100.0 }];
+            let pay = payouts(&legs, wheel);
+            -pay.iter().sum::<f64>() / pay.len() as f64
+        };
+        for cover in ["n17-20", "n1-2-3", "n1-2-4-5", "n13-14-15-16-17-18", "n0-1-2"] {
+            assert!((edge(cover, Wheel::European) - 1.0 / 37.0).abs() < 1e-12, "{cover}");
+            assert!((edge(cover, Wheel::American) - 2.0 / 38.0).abs() < 1e-12, "{cover}");
+        }
+        let mut s = get("flat");
+        s.legs[0].cover = "n0-1-2-3".into();
+        assert!(s.check_wheel(Wheel::European).is_ok() && s.check_wheel(Wheel::American).is_err());
     }
 
     #[test]

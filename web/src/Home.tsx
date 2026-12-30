@@ -10,11 +10,11 @@ import { Link } from './router'
 const BETS: [string, number, number][] = [
   ['Red, black, odd, even, low or high', 18, 1],
   ['A dozen or a column', 12, 2],
-  ['Six numbers', 6, 5],
-  ['Four numbers', 4, 8],
-  ['Three numbers', 3, 11],
-  ['Two numbers', 2, 17],
-  ['One number', 1, 35],
+  ['Six line: six numbers', 6, 5],
+  ['Corner: four numbers', 4, 8],
+  ['Street: three numbers', 3, 11],
+  ['Split: two numbers', 2, 17],
+  ['Straight up: one number', 1, 35],
 ]
 
 export function Home({ play }: { play: string | null }) {

@@ -1,8 +1,9 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { AMERICAN_ONLY, api, COVERS, coverText, getBuiltins, message, moveText, pct, STANDARD, STATIC, type Builtin, type Draft, type Progression, type Report, type Saved, type Settings, type Step, type Strategy, type User } from './api'
+import { api, COVERS, coverText, getBuiltins, message, moveText, pct, STANDARD, STATIC, type Builtin, type Draft, type Progression, type Report, type Saved, type Settings, type Step, type Strategy, type User } from './api'
 import { getMoney, plan } from './money'
 import { Picker } from './Picker'
 import { Results } from './Results'
+import { canon } from './table'
 import { go, Link } from './router'
 import { readShare, shareUrl } from './share'
 
@@ -31,6 +32,20 @@ function Num({ label, value, set, min, max, step = 'any' }: { label: string; val
 
 function Pick<T extends string>({ label, value, set, options }: { label: string; value: T; set: (v: T) => void; options: [T, string][] }) {
   return <label>{label}<select value={value} onChange={e => set(e.target.value as T)}>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+}
+
+function Covers({ label, value, set, american }: { label: string; value: string; set: (v: string) => void; american: boolean }) {
+  const list = COVERS[american ? 'american' : 'european']
+  return (
+    <label>{label}
+      <select value={value} onChange={e => set(e.target.value)}>
+        {!list.some(([k]) => k === value) && <option value={value}>Not on this wheel</option>}
+        {[...new Set(list.map(c => c[2]))].map(group => (
+          <optgroup key={group} label={group}>{list.filter(c => c[2] === group).map(([k, name]) => <option key={k} value={k}>{name}</option>)}</optgroup>
+        ))}
+      </select>
+    </label>
+  )
 }
 
 function StepField({ label, value, set, sign }: { label: string; value: Step; set: (s: Step) => void; sign: number }) {
@@ -70,7 +85,7 @@ function Rules({ s, american, open, set, limit, setLimit }: { s: Strategy; ameri
       <Group title="Your bet" now={coverText(s)} open={open}>
         {s.legs.map((l, i) => (
           <div className="grid grid-cols-[minmax(0,1fr)_84px_auto] items-end gap-2.5" key={i}>
-            <Pick label={i ? 'And on' : 'Bet on'} value={l.cover} set={cover => leg(i, { cover })} options={COVERS.filter(([c]) => american || c === l.cover || !AMERICAN_ONLY.has(c))} />
+            <Covers label={i ? 'And on' : 'Bet on'} value={canon(l.cover)} set={cover => leg(i, { cover })} american={american} />
             <Num label="Share (%)" value={l.share} set={share => leg(i, { share })} min={0.1} max={100} />
             {s.legs.length > 1 && <button type="button" aria-label={'Remove bet ' + (i + 1)} onClick={() => set({ ...s, legs: s.legs.filter((_, j) => j !== i) })}>Remove</button>}
           </div>

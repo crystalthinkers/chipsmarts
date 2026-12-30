@@ -65,7 +65,9 @@ Before opening sign-ups to the public, add rate limiting by IP address at the pr
 - `wasm/`: runs the engine inside a web page
 - `server/src/auth.rs`: accounts and sessions
 - `server/src/api.rs`: simulation, saved strategies, public library
-- `web/src/Practice.tsx`: the practice table
+- `web/src/Practice.tsx`: the practice table and coach
+- `web/src/table.ts`: every split, street, corner and six line
+- `web/src/money.tsx`: starting amount and the bets that suit it
 - `web/src/Lab.tsx`: strategy builder
 - `web/src/Results.tsx`: percentages and charts
 

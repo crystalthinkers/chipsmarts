@@ -86,6 +86,14 @@ dl{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 
 nav .logo{font-weight:800}
 .white .choice [aria-pressed=true]{background:var(--color-ink);border-color:var(--color-ink);color:#fff}
+/* Bets on the lines between numbers */
+.felt{position:relative}
+.felt .line{position:absolute;left:calc(var(--u)*100%);top:calc((1 - var(--v))*100%);width:19px;height:19px;transform:translate(-50%,-50%);z-index:4;background:none;border:0;border-radius:50%;filter:none}
+.felt .line::before{content:'';position:absolute;inset:0;margin:auto;width:5px;height:5px;border-radius:50%;background:#ffffff8c}
+.felt .tight{height:11px;border-radius:5px}
+.felt .line:hover::before,.felt .line:focus-visible::before,.felt .line.over::before{width:13px;height:13px;background:var(--color-gold);border:2px solid #fff}
+.felt .line.over{box-shadow:none}.felt .line:has(em){z-index:6}.felt .line em{inset:-4px;width:27px;height:27px;margin:auto;font-size:12px;line-height:21px}
+.felt .line.target{animation:none}.felt .line .off{right:-15px;top:-17px;width:22px;height:22px}.felt .line .off::before{inset:2px}
 /* Starting money */
 .money{display:flex;align-items:center;gap:10px}.money label{display:block;font-size:16px}.money form{display:flex;align-items:center;gap:7px;font-weight:700}
 .money select{field-sizing:content}.money select,.money input{width:auto;min-height:46px;font-size:19px;font-weight:700;border-radius:999px;padding:8px 16px;border-color:var(--line)}.money input{width:130px}
@@ -172,10 +180,13 @@ nav .links{display:none}body{padding-bottom:calc(64px + env(safe-area-inset-bott
 .tabs a{display:grid;justify-items:center;gap:2px;padding:8px 0 7px;text-decoration:none;font-size:14px;font-weight:600}.tabs svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.tabs [aria-current]{color:var(--color-chip)}
 .system>div:first-child{min-height:0}.controls .spin{flex:1}.hundred i{border-width:1.5px}
 .saved article{grid-template-columns:minmax(0,1fr)}dl{grid-template-columns:repeat(2,minmax(0,1fr))}
-.felt{grid-template-columns:62px 62px repeat(6,minmax(0,1fr));grid-template-rows:44px repeat(12,38px) 44px}
+.felt{grid-template-columns:62px 62px repeat(6,minmax(0,1fr));grid-template-rows:44px repeat(12,46px) 44px}
 .felt button{grid-column:var(--mc)/span var(--rs);grid-row:var(--c)/span var(--cs)}
+.felt .line{left:calc(var(--v)*100%);top:calc(var(--u)*100%);width:24px}.felt .tight{height:19px;width:16px}
 .felt .wide{font-size:14px;line-height:1.15}
 .wheel{max-width:220px}
+/* Room for three lines, so the table never moves under a finger. */
+.tip{min-height:76px}
 .bets div:not(.bar){grid-template-columns:minmax(0,1fr) 62px 66px 88px;gap:6px 8px;font-size:15px}.bets>div:first-child>span:nth-child(2){display:none}.bets .bar{grid-column:1/-1;grid-row:2;height:14px}
 .cmp>div{grid-template-columns:minmax(0,1fr) 60px 64px;gap:4px 10px}.five>div{grid-template-columns:minmax(0,1fr) 58px 52px 60px}.cmp .bar,.cmp .h span:nth-child(2){grid-column:1/-1;grid-row:2}
 }

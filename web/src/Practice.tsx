@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Press } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as Key, type PointerEvent as Press } from 'react'
 import { api, coverText, getBuiltins, message, moveText, pct, STANDARD, usd, type Advice, type Builtin, type Draft, type Report, type Saved, type Settings } from './api'
 import { PLAY } from './Lab'
 import { getMoney, Money, plan, setMoney, tray, useMoney } from './money'
 import { Picker } from './Picker'
 import { go, Link } from './router'
+import { canon, inside } from './table'
 import { colour, isRed, order, Wheel } from './Wheel'
 
 type Spot = { id: string; label: string; name: string; covers: string[]; pays: number; kind: string; place: CSSProperties }
@@ -36,9 +37,15 @@ function spots(american: boolean): Spot[] {
     ['black', 'Black', 'Black', n => !isRed(String(n))], ['odd', 'Odd', 'Odd', n => n % 2 === 1], ['high', '19 to 36', 'High numbers', n => n > 18],
   ]
   outside.forEach(([id, label, name, f], i) => list.push(spot(id, label, name, nums(f), at(2 + i * 2, 2, 8, 1, 1), 'wide ' + (id === 'red' || id === 'black' ? id : ''))))
-  // Bets that sit on the table's edge lines. They get their own buttons when a strategy uses them.
-  for (let i = 0; i < 6; i++) list.push(spot('six' + (i + 1), `${i * 6 + 1} to ${i * 6 + 6}`, `Six line ${i * 6 + 1} to ${i * 6 + 6}`, nums(n => Math.ceil(n / 6) === i + 1), {}, 'extra'))
-  if (american) list.push({ id: 'first5', label: '0, 00, 1, 2, 3', name: 'First five', covers: ['0', '00', '1', '2', '3'], pays: 6, kind: 'extra', place: {} })
+  // Splits, streets, corners and six lines sit on the lines between numbers.
+  const line = (id: string, name: string, covers: string[], pays: number, base: number, u: number, v: number, tight?: boolean) =>
+    list.push({ id, label: '', name, covers, pays, kind: tight ? 'line tight' : 'line', place: { ...byNumber(base), '--u': u, '--v': v } as CSSProperties })
+  const byNumber = (n: number) => list.find(s => s.id === 'n' + n)!.place
+  inside(american).forEach(b => line(b.id, b.name, b.numbers, 36 / b.numbers.length - 1, b.base, b.u, b.v, b.tight))
+  if (american) {
+    line('first5', 'First five', ['0', '00', '1', '2', '3'], 6, 1, 0, 0)
+    list.push({ id: 'n0-00', label: '', name: 'Split 0 and 00', covers: ['0', '00'], pays: 17, kind: 'line', place: { ...list[1].place, '--u': 0.5, '--v': 1 } as CSSProperties })
+  }
   return list
 }
 
@@ -48,8 +55,9 @@ const tries = (bankroll: number): [string, Chip[]][] => {
   return [
     ['Red', [{ id: 'red', amount: large }]],
     ['Lucky 17', [{ id: 'n17', amount: small }]],
-    ['Two dozens', [{ id: 'dozen1', amount: large }, { id: 'dozen2', amount: large }]],
-    ['Red and black', [{ id: 'red', amount: large }, { id: 'black', amount: large }]],
+    ['Split', [{ id: 'n17-20', amount: small }]],
+    ['Corner', [{ id: 'n22-23-25-26', amount: small }]],
+    ['Six line', [{ id: 'n13-14-15-16-17-18', amount: small }]],
   ]
 }
 const opener = (bankroll: number): Chip[] => [{ id: 'red', amount: tray(bankroll).large }, { id: 'n17', amount: tray(bankroll).small }]
@@ -67,7 +75,11 @@ const sums = (chips: Chip[]) => {
   return m
 }
 const same = (a: Map<string, number>, b: Map<string, number>) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v)
-const needs00 = (l?: Lesson) => !!l?.strategy.legs.some(x => x.cover === 'n00' || x.cover === 'first5')
+/** Whether a table takes every bet a lesson uses. */
+const fits = (l: Lesson, american: boolean) => {
+  const ids = new Set(spots(american).map(s => s.id))
+  return l.strategy.legs.every(x => ids.has(canon(x.cover)))
+}
 
 async function loadLesson(play: string, classics: Builtin[]): Promise<Lesson> {
   const classic = classics.find(b => b.key === play)
@@ -177,7 +189,7 @@ export function Practice({ play }: { play: string | null }) {
   const covered = new Set(chips.flatMap(c => byId.get(c.id)?.covers ?? []))
 
   const ready = lesson && advice?.spin === rounds.length + 1 ? advice : undefined
-  const orders: Chip[] = ready && !ready.done ? ready.bets.map(b => ({ id: b.cover, amount: b.amount })) : []
+  const orders: Chip[] = ready && !ready.done ? ready.bets.map(b => ({ id: canon(b.cover), amount: b.amount })) : []
   const target = sums(orders)
   const matches = !lesson || (orders.length > 0 && same(placed, target))
   const review = !!lesson && !spinning && ((rounds.length >= LESSON_SPINS && !carryOn) || !!ready?.done)
@@ -290,7 +302,8 @@ export function Practice({ play }: { play: string | null }) {
     if (spinning || next === american) return
     setAmerican(next)
     setTurn(0)
-    fresh(lesson ? [] : chips.filter(c => c.id !== 'n00'))
+    const ids = new Set(spots(next).map(s => s.id))
+    fresh(lesson ? [] : chips.filter(c => ids.has(c.id)))
   }
   const start = (n: number) => {
     setMoney(n)
@@ -310,25 +323,39 @@ export function Practice({ play }: { play: string | null }) {
   const choices = [{ key: '', name: 'Free play' }, ...saved.map(s => ({ key: 's' + s.id, name: s.name })), ...classics]
   const listed = choices.some(c => c.key === (play ?? ''))
 
+  /** Arrow keys move to the nearest spot in that direction, including the lines between numbers. */
+  const step = (e: Key<HTMLElement>) => {
+    const way = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key]
+    if (!way) return
+    e.preventDefault()
+    const middle = (el: Element) => { const b = el.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] }
+    const [x, y] = middle(e.currentTarget)
+    let best = Infinity, next: HTMLElement | undefined
+    e.currentTarget.parentElement!.querySelectorAll<HTMLElement>('[data-spot]').forEach(el => {
+      const [a, b] = middle(el), ahead = (a - x) * way[0] + (b - y) * way[1], aside = Math.abs((a - x) * way[1]) + Math.abs((b - y) * way[0])
+      if (ahead > 3 && ahead + aside * 3 < best) { best = ahead + aside * 3; next = el }
+    })
+    next?.focus()
+  }
   const cell = (s: Spot) => {
     const total = placed.get(s.id), want = target.get(s.id) ?? 0
     const asked = !spinning && want > (total ?? 0)
-    const hot = !lesson && result && !chips.length ? s.covers.includes(result.pocket)
+    const line = s.kind.startsWith('line')
+    const hot = line ? false : !lesson && result && !chips.length ? s.covers.includes(result.pocket)
       : (!lesson || (focus && !review)) && s.covers.every(n => seen.covers.includes(n)) && s.covers.length <= seen.covers.length
     return (
-      <button key={s.id} type="button" data-spot={s.id} className={`${s.kind} ${drag?.over === s.id ? 'over' : ''} ${asked ? 'target' : hot ? 'hot' : ''}`} style={s.place}
+      <button key={s.id} type="button" data-spot={s.id} tabIndex={line ? -1 : undefined} title={line ? s.name : undefined} className={`${s.kind} ${drag?.over === s.id ? 'over' : ''} ${asked ? 'target' : hot ? 'hot' : ''}`} style={s.place}
         aria-label={`${s.name}, pays ${s.pays} to 1${total ? `, ${money(total)} bet` : ''}${asked ? `, the coach asks for ${money(want)}` : ''}${total ? '. Press Delete to remove' : ''}`}
         onClick={() => !dragged.current && place(s.id)}
         onContextMenu={e => { if (total) { e.preventDefault(); takeOne(s.id) } }}
-        onKeyDown={e => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); clear(s.id) } }}
+        onKeyDown={e => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); clear(s.id) } else step(e) }}
         onMouseEnter={() => !spinning && !drag && setFocus(s.id)} onFocus={() => !spinning && setFocus(s.id)}>
         {s.label}{total ? <em className={`${total > 999 ? 'long' : ''} ${drag?.from === s.id ? 'lifted' : ''}`} onPointerDown={e => grab(e, total, s.id)}>{total}
-          {!spinning && <span className="off" title="Remove" onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); clear(s.id) }} />}</em> : asked && <em className={'ghost ' + (want > 999 ? 'long' : '')}>{want}</em>}
+          {!spinning && (!line || focus === s.id) && <span className="off" title="Remove" onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); clear(s.id) }} />}</em> : asked && <em className={'ghost ' + (want > 999 ? 'long' : '')}>{want}</em>}
       </button>
     )
   }
-  const extras = table.filter(s => s.kind === 'extra' && lesson?.strategy.legs.some(l => l.cover === s.id))
-  const say = (b: Chip) => `${money(b.amount)} on ${/^n\d/.test(b.id) ? byId.get(b.id)?.label : byId.get(b.id)?.name.toLowerCase()}`
+  const say = (b: Chip) => `${money(b.amount)} on ${/^n\d+$/.test(b.id) ? byId.get(b.id)?.label : byId.get(b.id)?.name.toLowerCase()}`
   const outcome = result && <b className={result.net > 0 ? 'won' : ''}>{result.net > 0 ? `You won ${money(result.net)}.` : result.net < 0 ? `You lost ${money(-result.net)}.` : 'You broke even.'}</b>
 
   return (
@@ -346,8 +373,8 @@ export function Practice({ play }: { play: string | null }) {
           <Wheel american={american} turn={turn} rolling={spinning} result={result?.pocket} />
           {result && result.net > 0 && <div className="burst" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ '--a': i * 22.5 + 'deg', '--d': 130 + (i % 4) * 32 + 'px' } as CSSProperties} />)}</div>}
           <div className="choice flex" role="group" aria-label="Wheel type">
-            <button aria-pressed={!american} disabled={spinning || needs00(lesson)} onClick={() => swap(false)}>European, 0</button>
-            <button aria-pressed={american} disabled={spinning} onClick={() => swap(true)}>American, 0 and 00</button>
+            <button aria-pressed={!american} disabled={spinning || (!!lesson && !fits(lesson, false))} onClick={() => swap(false)}>European, 0</button>
+            <button aria-pressed={american} disabled={spinning || (!!lesson && !fits(lesson, true))} onClick={() => swap(true)}>American, 0 and 00</button>
           </div>
           <div className="past flex min-h-7.5 flex-wrap items-center justify-center gap-2 text-[15px] text-soft"><span>{past.length ? 'Last spins' : 'Your spins will show here'}</span>{past.map((n, i) => <i key={past.length - i} style={{ background: colour(n) }}>{n}</i>)}</div>
         </div>
@@ -376,15 +403,14 @@ export function Practice({ play }: { play: string | null }) {
           ) : (
             <p className="tip" aria-live="polite">
               {drag?.from && !drag.over ? <><b>Let go to remove this chip.</b></>
-                : !focus && !result && !spinning ? <><b>Drag chips onto the table or tap a spot, then spin.</b> Use × to take a chip back.</>
+                : !focus && !result && !spinning ? <><b>Drag chips onto the table or tap a spot, then spin.</b> Drop on a line or corner to cover 2, 3, 4 or 6 numbers.</>
                 : spinning ? <><b>No more bets.</b> The ball is rolling.</>
                 : result ? <>{outcome} Place new chips or repeat your last bet.</>
                 : chips.length > 1 && focus === chips[chips.length - 1].id ? <><b>{money(staked)} on the table</b> covers {covered.size} of {pockets} pockets, so {((covered.size / pockets) * 100).toFixed(1)}% of spins pay you something.</>
                 : <><b>{seen.name}</b> covers {seen.covers.length} of {pockets} pockets, wins {((seen.covers.length / pockets) * 100).toFixed(1)}% of spins and pays {seen.pays} to 1.</>}
             </p>
           )}
-          <div className="felt" onMouseLeave={() => setFocus(lesson ? '' : chips.length ? chips[chips.length - 1].id : focus)}>{table.filter(s => s.kind !== 'extra').map(cell)}</div>
-          {extras.length > 0 && <div className="extras flex flex-wrap items-center gap-2 text-[15px] text-soft"><span>Also on the table:</span>{extras.map(cell)}</div>}
+          <div className="felt" onMouseLeave={() => setFocus(lesson ? '' : chips.length ? chips[chips.length - 1].id : focus)}>{table.map(cell)}</div>
           <div className="tries flex flex-wrap items-center gap-2 text-[15px] text-soft">
             {lesson ? <>
               <button disabled={spinning || !orders.length || review || matches} onClick={() => setChips(orders)}>Place it for me</button>
